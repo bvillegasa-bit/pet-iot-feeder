@@ -1,0 +1,33 @@
+# Flutter/Dart
+**/build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+
+# Android
+android/.gradle/
+android/app/*.apk
+android/app/*.aab
+android/app/google-services.json
+android/local.properties
+*.jks
+
+# iOS
+ios/Pods/
+ios/Runner/GoogleService-Info.plist
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Misc
+.DS_Store
+*.log
+
+# Nota: google-services.json se subirá al repo PRIVADO (pet-iot-feeder)
+# por requerimiento del proyecto académico. No está ignorado intencionalmente.
