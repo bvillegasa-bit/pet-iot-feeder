@@ -1,30 +1,34 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:pet_iot_feeder/main.dart';
+import 'package:pet_iot_feeder/core/constants/app_colors.dart';
+import 'package:pet_iot_feeder/core/theme/app_theme.dart';
+import 'package:pet_iot_feeder/core/utils/status_helper.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('Tema Material 3 claro y oscuro se generan correctamente', () {
+    expect(AppTheme.light.useMaterial3, true);
+    expect(AppTheme.dark.useMaterial3, true);
+    expect(
+      AppTheme.light.colorScheme.primary,
+      AppColors.seed,
+    );
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('StatusHelper.calculate percentages and colors', () {
+    expect(StatusHelper.percentage(50, 100), 50);
+    expect(StatusHelper.percentage(0, 100), 0);
+    expect(StatusHelper.percentage(250, 100), 100); // tope en 100
+    expect(StatusHelper.percentage(10, 0), 0); // evita división por cero
+    expect(
+      StatusHelper.levelColor(10),
+      AppColors.levelLow,
+    );
+    expect(
+      StatusHelper.levelColor(30),
+      AppColors.levelWarning,
+    );
+    expect(
+      StatusHelper.levelColor(80),
+      AppColors.levelOk,
+    );
   });
 }
