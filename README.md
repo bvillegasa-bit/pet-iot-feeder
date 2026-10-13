@@ -144,7 +144,7 @@ pet-iot-feeder/
 
 ```bash
 # 1. Clonar el repositorio
-git clone https://github.com/<owner>/pet-iot-feeder.git
+git clone https://github.com/bvillegasa-bit/pet-iot-feeder.git
 cd pet-iot-feeder
 
 # 2. Instalar dependencias de Flutter
@@ -159,6 +159,31 @@ flutterfire configure
 
 # 5. Ejecutar en dispositivo/emulador Android
 flutter run
+```
+
+### Abrir en Android Studio (celular fisico)
+
+1. **File > Open...** y selecciona la carpeta `pet-iot-feeder` (la raiz, NO `android/`).
+2. Espera a que Gradle sincronice y se ejecute `flutter pub get` automaticamente.
+3. En el celular: **Ajustes > Acerca del telefono > toca "Numero de compilacion" 7 veces** para activar Opciones de desarrollador; luego **Opciones de desarrollador > Depuracion por USB > ON**.
+4. Conecta el celular por USB y acepta el aviso "¿Permitir depuracion por USB?".
+5. Verifica con `flutter devices` que el dispositivo aparece.
+6. Selecciona el dispositivo en la barra superior de Android Studio y pulsa **Run** (▲) o ejecuta `flutter run`.
+7. La app arranca en **Modo Demo** (datos simulados) hasta que configures Firebase con `flutterfire configure` (ver `docs/setup-firebase.md`).
+
+> **Nota (Windows):** como la ruta del proyecto contiene caracteres no-ASCII
+> ("GESTION DE IOT" con tilde), se agrego `android.overridePathCheck=true` en
+> `android/gradle.properties`. Si mueves el repo a una ruta sin tildes puedes
+> eliminar esa linea. Tambien se habilito *core library desugaring*
+> (requerido por `flutter_local_notifications`).
+
+### Comandos utiles
+
+```bash
+flutter analyze          # Analisis estatico (sin errores esperados)
+flutter test             # Tests unitarios de tema/utilidades
+flutter build apk --debug   # Compila APK de depuracion
+flutter build apk --release # APK de release (firmar antes de publicar)
 ```
 
 ## 12. Equipo de Desarrollo
