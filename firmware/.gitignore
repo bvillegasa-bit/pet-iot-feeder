@@ -1,0 +1,19 @@
+# Credenciales locales (NUNCA commitear). Usar secrets.example.h como plantilla.
+secrets.h
+
+# Artefactos de build de PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
+.pio/libdeps/
+
+# Artefactos de Arduino IDE
+build/
+*.bin
+*.elf
+*.hex
+*.map
+
+# Sistema
+.DS_Store
+Thumbs.db

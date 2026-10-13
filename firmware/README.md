@@ -1,0 +1,231 @@
+# PET-IoT Feeder - Firmware ESP32
+
+Firmware del dispositivo dispensador de comida y agua para mascotas. El ESP32:
+
+- Ejecuta los **horarios localmente** (sincroniza hora por NTP) para funcionar sin internet.
+- Se comunica con la app Flutter por **MQTT** (comandos y telemetría) y **Firebase RTDB** (estado, horarios e historial).
+- Lee el nivel de **comida** (celda de carga 5 kg + HX711) y de **agua** (ultrasónico JSN-SR04T V3.0).
+- Actúa sobre un **servo MG996R** (comida) y una **bomba 5 V** mediante MOSFET IRF520 (agua).
+
+Los contratos (tópicos MQTT, esquema RTDB, pinout) respetan `docs/arquitectura.md`.
+
+---
+
+## 1. Hardware requerido
+
+| Cantidad | Componente |
+|---|---|
+| 1 | ESP32 DevKit V1 (30 pines) |
+| 1 | Servo MG996R |
+| 1 | Celda de carga 5 kg + módulo HX711 |
+| 1 | Sensor ultrasónico impermeable JSN-SR04T V3.0 |
+| 1 | Bomba sumergible 5 V (≈120 L/h) |
+| 1 | Módulo MOSFET IRF520 |
+| 1 | Diodo 1N4007 (protección flyback de la bomba) |
+| 1 | Resistencias 1 kΩ y 2 kΩ (divisor para ECHO) |
+| 1 | Fuente 5 V DC 3 A + interruptor KCD1-101 |
+| 1 | Protoboard y cables |
+
+> **Alimentación:** el servo MG996R y la bomba se alimentan desde la **fuente 5 V externa** (no desde el ESP32). Unificar **GND común** entre ESP32, fuente 5 V, MOSFET, HX711 y JSN-SR04T.
+
+---
+
+## 2. Cableado (pin ESP32 ↔ componente)
+
+| Componente | Pin del componente | Pin ESP32 | Notas |
+|---|---|---|---|
+| Servo MG996R | Señal (naranja) | **GPIO 18** | PWM 50 Hz. VCC a 5 V externo, GND común. |
+| Servo MG996R | VCC / GND | 5 V externo / GND | NO alimentar desde 3.3 V. |
+| MOSFET IRF520 (bomba) | SIG | **GPIO 19** | Control digital. Diodo 1N4007 en paralelo con la bomba. |
+| HX711 | DT (Data) | **GPIO 25** | Entrada digital. |
+| HX711 | SCK (Clock) | **GPIO 26** | Salida digital. |
+| HX711 | VCC / GND | 3.3 V / GND | Compartir GND con ESP32. |
+| JSN-SR04T V3.0 | TRIG | **GPIO 27** | Disparo. |
+| JSN-SR04T V3.0 | ECHO | **GPIO 14** | **Divisor 1 kΩ/2 kΩ** para bajar 5 V → 3.3 V. |
+| JSN-SR04T V3.0 | VCC / GND | 5 V externo / GND | GND común. |
+| Fuente 5 V 3 A | IN | — | Interruptor **KCD1-101** en la línea. |
+| GND común | GND | GND | Unificar todas las tierras. |
+
+> **Importante (ECHO):** el JSN-SR04T entrega 5 V en ECHO. El divisor resistivo (1 kΩ entre ECHO y el pin, 2 kΩ entre el pin y GND) reduce el nivel a ~3.3 V para no dañar el ESP32.
+
+---
+
+## 2.1 Diagrama de cableado (ASCII)
+
+```
+   5V DC 3A ──[KCD1-101]──┬─────────────── VCC Servo (rojo)
+                          ├─────────────── VCC HX711 (3V3 desde ESP32 mejor)
+                          ├─────────────── VCC JSN-SR04T
+                          └──[ Drenaje MOSFET ]── bomba + / - (con 1N4007 en paralelo)
+
+   ESP32 GPIO18 ──────► Señal Servo
+   ESP32 GPIO19 ──────► SIG MOSFET IRF520
+   ESP32 GPIO25 ─────── HX711 DT
+   ESP32 GPIO26 ─────── HX711 SCK
+   ESP32 GPIO27 ──────> JSN-SR04T TRIG
+   ESP32 GPIO14 ──────  JSN-SR04T ECHO (a través de divisor 1k/2k)
+   GND (ESP32) ───────── GND común (5 V, MOSFET, HX711, JSN-SR04T)
+```
+
+---
+
+## 2.2 Estructura del proyecto
+
+```
+firmware/
+  README.md
+  platformio.ini
+  pet_iot_feeder/
+    pet_iot_feeder.ino      # setup()/loop() orquestador
+    config.h                # pinout, constantes, tópicos, umbrales
+    secrets.example.h       # plantilla de credenciales (copiar a secrets.h)
+    wifi_helper.h/.cpp      # WiFi con reconexión no bloqueante
+    mqtt_helper.h/.cpp      # PubSubClient: LWT, subscribe cmd, publica estado/telemetría
+    firebase_helper.h/.cpp  # Firebase RTDB: leer horarios, escribir estado/eventos
+    sensors.h/.cpp          # HX711 (comida) y JSN-SR04T (agua)
+    actuators.h/.cpp        # servo (comida) y bomba (agua)
+    scheduler.h/.cpp        # horarios locales con NTP
+```
+
+---
+
+## 3. Librerías
+
+| Librería | Autor | Uso |
+|---|---|---|
+| PubSubClient | knolleary | Cliente MQTT |
+| Firebase ESP Client | mobizt | Firebase RTDB por HTTPS |
+| HX711 | bogde | Celda de carga |
+| ESP32Servo | madhephaestus | Servo con LEDC |
+| ArduinoJson | bblanchon | Parseo/serialización JSON |
+
+Con PlatformIO se instalan automáticamente desde `platformio.ini`.
+
+---
+
+## 4. Compilación
+
+### 4.1 PlatformIO (recomendado)
+
+Desde la carpeta `firmware/`:
+
+```bash
+pio run                 # compilar
+pio run --target upload # subir al ESP32
+pio device monitor      # monitor serie (115200)
+```
+
+> `platformio.ini` define `src_dir = pet_iot_feeder`, por lo que el código del subdirectorio se compila directamente.
+
+### 4.2 Arduino IDE
+
+1. Instalar el gestor de tarjetas **esp32 by Espressif Systems** (Archivo → Preferencias → URLs adicionales:
+   `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`).
+2. Instalar las 5 librerías del punto 3 desde el Gestor de Librerías.
+3. Abrir `firmware/pet_iot_feeder/pet_iot_feeder.ino` (el IDE carga los `.h/.cpp` del mismo directorio).
+4. Seleccionar placa **ESP32 Dev Module** y el puerto correcto.
+
+---
+
+## 5. Configuración
+
+1. Copiar la plantilla de secretos:
+
+   ```powershell
+   Copy-Item firmware\pet_iot_feeder\secrets.example.h firmware\pet_iot_feeder\secrets.h
+   ```
+   ```bash
+   cp firmware/pet_iot_feeder/secrets.example.h firmware/pet_iot_feeder/secrets.h
+   ```
+
+2. Rellenar `secrets.h` con:
+   - `WIFI_SSID` / `WIFI_PASSWORD`
+   - `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD`
+   - `FIREBASE_API_KEY`, `FIREBASE_DATABASE_URL`, `FIREBASE_USER_EMAIL`, `FIREBASE_USER_PASSWORD`
+
+   > `secrets.h` está en `.gitignore`: **nunca** se sube al repositorio.
+
+3. Ajustar `config.h`:
+   - `DEVICE_ID` debe coincidir con el deviceId registrado en la app.
+   - Constantes de calibración (ver punto 6).
+
+---
+
+## 6. Calibración
+
+### 6.1 Celda de carga (nivel de comida)
+
+1. Con el depósito en su peso base y vacío, el firmware tara automáticamente al arrancar (`HX711_TARE_ON_BOOT`).
+2. Para calibrar el **factor de escala**:
+   1. Coloca un peso conocido (ej. 1000 g) sobre la celda.
+   2. Ajusta `HX711_CALIBRATION_FACTOR` en `config.h` hasta que el monitor serie muestre el peso correcto.
+   3. Referencia: `factor = lectura_cruda / peso_conocido` (el firmware usa `get_units()`).
+3. Ajusta `FOOD_TANK_CAPACITY_G` (por defecto 5000 g) según tu depósito real.
+
+### 6.2 Sensor ultrasónico (nivel de agua)
+
+1. Mide la distancia del sensor a la **superficie del agua con el depósito lleno** → ajusta `WATER_MIN_DIST_CM`.
+2. Mide la distancia con el **depósito vacío** → ajusta `WATER_EMPTY_DIST_CM` (por defecto 20 cm = 200 mm).
+3. Verifica con el monitor serie que `waterLevel` va de 0 % (vacío) a 100 % (lleno).
+
+### 6.3 Actuadores
+
+- **Servo:** ajusta `SERVO_ANGLE_CLOSED`, `SERVO_ANGLE_OPEN` y `SERVO_OPEN_MS` hasta que cada porción deje caer la cantidad deseada.
+- **Bomba:** mide cuántos ml entrega en 1 segundo y ajusta `PUMP_ML_PER_SECOND` (por defecto 30 ml/s). `PUMP_ML_PER_PORTION` (50 ml) define el tamaño de una "porción" de agua.
+
+---
+
+## 7. Contratos de comunicación
+
+### 7.1 Tópicos MQTT
+
+| Tópico | Dirección | QoS | Retained |
+|---|---|---|---|
+| `petiot/v1/{deviceId}/cmd` | App → ESP32 | 1 | No |
+| `petiot/v1/{deviceId}/telemetry` | ESP32 → App | 1 | No |
+| `petiot/v1/{deviceId}/status` | ESP32 → App | 1 | Sí (+ LWT) |
+
+- **LWT:** si el ESP32 se desconecta abruptamente, el broker publica `{"online":false,...}` en `.../status`.
+- **Comando:** `{"action":"dispense_food","portions":1}` o `{"action":"dispense_water","portions":2}`.
+- **Telemetría:** `{"ts":...,"foodLevel":78,"waterLevel":65,"foodWeight_g":245,"waterDist_cm":12,"status":"idle"}` (valores de `status`: `idle` | `dispensing` | `low` | `error`).
+
+### 7.2 Firebase RTDB
+
+```
+/devices/{deviceId}/state      -> foodLevel, waterLevel, foodWeight_g, waterDist_cm, status, online, lastSeen
+/devices/{deviceId}/schedules  -> {scheduleId}: enabled, time, target, foodAmount_g, waterAmount_ml, days[], createdAt, updatedAt
+/devices/{deviceId}/events     -> {eventId}: type, origin, timestamp, amount_g, amount_ml, detail, success
+```
+
+> El parser de horarios acepta tanto el contrato de la app (`time`, `foodAmount_g`, `waterAmount_ml`, `target`, `days`) como un esquema alterno (`hour`, `minute`, `portions`).
+
+---
+
+## 8. Prueba con MQTT Explorer
+
+1. Instala **MQTT Explorer** (http://mqtt-explorer.com/) y conéctalo al mismo broker (`MQTT_HOST`/`MQTT_PORT`/credenciales).
+2. Configura `Host`, `Port`, usuario y contraseña del broker. Recuerda activar **Advanced → Topics** para ver todos.
+3. Verifica que aparezca `petiot/v1/{DEVICE_ID}/status` con:
+   ```json
+   {"online":true,"fw":"v1.0.0","ip":"192.168.x.x","rssi":-60,"status":"idle","ts":...}
+   ```
+4. Observa la telemetría en `petiot/v1/{DEVICE_ID}/telemetry` (cada 5 s).
+5. Para probar un comando, publica manualmente en `petiot/v1/{DEVICE_ID}/cmd`:
+   ```json
+   {"action":"dispense_food","portions":1}
+   ```
+   El servo debe abrir/cerrar y luego publicar telemetría/estado actualizado.
+
+---
+
+## 9. Solución de problemas
+
+| Síntoma | Posible causa / solución |
+|---|---|
+| No conecta a WiFi | SSID/contraseña 2.4 GHz; verificar `secrets.h`. |
+| `rc=-2` en MQTT | Broker inalcanzable o credenciales inválidas. |
+| `rc=-4` en MQTT | Usuario/contraseña MQTT incorrectos. |
+| HX711 no responde | Revisar DT/SCK (GPIO 25/26) y alimentación. |
+| Lectura ultrasónica inválida | Verificar divisor en ECHO y GND común. |
+| Horarios no disparan | Verificar hora NTP (año ≥ 2020) en el monitor serie y `days[]`/`enabled`. |
+| Firebase "no listo" | Revisar `FIREBASE_*` en `secrets.h` y reglas RTDB. |
