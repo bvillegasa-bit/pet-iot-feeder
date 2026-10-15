@@ -18,6 +18,9 @@ class HistoryViewModel extends ChangeNotifier {
   List<ActivityEvent> _allEvents = <ActivityEvent>[];
   DateTime selectedMonth =
       DateTime(DateTime.now().year, DateTime.now().month);
+
+  /// Filtro por categoría de evento (US-502).
+  HistoryTypeFilter typeFilter = HistoryTypeFilter.all;
   bool isLoading = true;
   String? errorMessage;
 
@@ -28,9 +31,11 @@ class HistoryViewModel extends ChangeNotifier {
   List<DateTime> get availableMonths =>
       HistoryRepository.availableMonths(_allEvents);
 
-  /// Eventos del mes seleccionado (orden desc por timestamp).
-  List<ActivityEvent> get events =>
-      HistoryRepository.filterByMonth(_allEvents, selectedMonth);
+  /// Eventos del mes y categoría seleccionados (orden desc por timestamp).
+  List<ActivityEvent> get events => HistoryRepository.filterByType(
+        HistoryRepository.filterByMonth(_allEvents, selectedMonth),
+        typeFilter,
+      );
 
   /// Cantidad de eventos por día del mes seleccionado (para gráfica).
   Map<int, int> get eventsPerDay {
@@ -79,6 +84,13 @@ class HistoryViewModel extends ChangeNotifier {
   /// Cambia el mes seleccionado.
   void setMonth(DateTime month) {
     selectedMonth = DateTime(month.year, month.month);
+    notifyListeners();
+  }
+
+  /// Cambia el filtro por categoría (US-502).
+  void setTypeFilter(HistoryTypeFilter filter) {
+    if (typeFilter == filter) return;
+    typeFilter = filter;
     notifyListeners();
   }
 

@@ -7,6 +7,28 @@ import '../../core/constants/app_config.dart';
 import '../models/activity_event.dart';
 import '../services/rtdb_service.dart';
 
+/// Categoría de evento para el filtro del historial (US-502).
+///
+/// - [dispense]: dispensaciones (por horario o manuales).
+/// - [alert]: alertas de nivel bajo (comida/agua).
+/// - [error]: errores del dispositivo.
+enum HistoryTypeFilter { all, dispense, alert, error }
+
+extension HistoryTypeFilterLabel on HistoryTypeFilter {
+  String get label {
+    switch (this) {
+      case HistoryTypeFilter.all:
+        return 'Todos';
+      case HistoryTypeFilter.dispense:
+        return 'Dispensaciones';
+      case HistoryTypeFilter.alert:
+        return 'Alertas';
+      case HistoryTypeFilter.error:
+        return 'Errores';
+    }
+  }
+}
+
 /// Historial de eventos (`/devices/{deviceId}/events`) + filtro mensual.
 ///
 /// Retención mínima ≥ 1 mes (US-505): el filtro por mes se aplica en la app
@@ -39,6 +61,31 @@ class HistoryRepository {
       final DateTime d = DateTime.fromMillisecondsSinceEpoch(e.timestamp);
       return d.year == month.year && d.month == month.month;
     }).toList();
+  }
+
+  /// Filtra eventos por categoría (US-502: dispense | alert | error).
+  static List<ActivityEvent> filterByType(
+    List<ActivityEvent> events,
+    HistoryTypeFilter filter,
+  ) {
+    switch (filter) {
+      case HistoryTypeFilter.all:
+        return List<ActivityEvent>.unmodifiable(events);
+      case HistoryTypeFilter.dispense:
+        return events
+            .where((ActivityEvent e) =>
+                e.type.startsWith('dispense') || e.type == 'manual_dispense')
+            .toList();
+      case HistoryTypeFilter.alert:
+        return events
+            .where((ActivityEvent e) =>
+                e.type == 'low_food' || e.type == 'low_water')
+            .toList();
+      case HistoryTypeFilter.error:
+        return events
+            .where((ActivityEvent e) => e.type == 'error')
+            .toList();
+    }
   }
 
   /// Meses con eventos disponibles (año, mes) para el selector de historial.

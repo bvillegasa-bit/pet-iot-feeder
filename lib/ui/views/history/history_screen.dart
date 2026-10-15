@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../data/repositories/history_repository.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/history_viewmodel.dart';
 import '../../widgets/empty_state.dart';
@@ -111,43 +112,77 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
         const SizedBox(height: 12),
 
-        // --- Gráfica de eventos por día ------------------------------------
-        if (perDay.isNotEmpty) ...<Widget>[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text('Eventos por día',
-                      style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    height: 160,
-                    child: _DailyEventsChart(
-                      data: perDay,
-                      maxY: (maxCount + 1).toDouble(),
+        // --- Filtro por tipo (US-502) --------------------------------------
+        Wrap(
+          spacing: 8,
+          children: HistoryTypeFilter.values
+              .map((HistoryTypeFilter f) => FilterChip(
+                    label: Text(f.label),
+                    selected: vm.typeFilter == f,
+                    onSelected: (_) => vm.setTypeFilter(f),
+                  ))
+              .toList(),
+        ),
+        const SizedBox(height: 12),
+
+        // --- Contenido del periodo/tipo seleccionado -----------------------
+        if (vm.events.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 40),
+            child: Column(
+              children: <Widget>[
+                Icon(Icons.filter_alt_off_outlined,
+                    size: 40, color: theme.colorScheme.outline),
+                const SizedBox(height: 8),
+                Text(
+                  'Sin eventos de tipo "${vm.typeFilter.label}" en '
+                  '${vm.selectedMonthLabel}.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: theme.colorScheme.outline),
+                ),
+              ],
+            ),
+          )
+        else ...<Widget>[
+          // --- Gráfica de eventos por día ----------------------------------
+          if (perDay.isNotEmpty) ...<Widget>[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text('Eventos por día',
+                        style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 160,
+                      child: _DailyEventsChart(
+                        data: perDay,
+                        maxY: (maxCount + 1).toDouble(),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-        ],
+            const SizedBox(height: 12),
+          ],
 
-        // --- Lista de eventos ----------------------------------------------
-        Card(
-          child: Column(
-            children: <Widget>[
-              for (int i = 0; i < vm.events.length; i++) ...<Widget>[
-                EventListTile(event: vm.events[i]),
-                if (i < vm.events.length - 1)
-                  const Divider(height: 1, indent: 16, endIndent: 16),
+          // --- Lista de eventos --------------------------------------------
+          Card(
+            child: Column(
+              children: <Widget>[
+                for (int i = 0; i < vm.events.length; i++) ...<Widget>[
+                  EventListTile(event: vm.events[i]),
+                  if (i < vm.events.length - 1)
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 16),
         Text(
           'Retención mínima: 1 mes. Filtra por mes para revisar periodos '
