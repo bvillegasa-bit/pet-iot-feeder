@@ -123,13 +123,42 @@ Para configurar el proyecto Firebase desde cero (Auth, RTDB, FCM, Cloud Function
 pet-iot-feeder/
 ├── .gitignore
 ├── README.md
+├── android/                  # Proyecto Android (Flutter)
+├── lib/                      # App Flutter (arquitectura MVVM + Provider)
+│   ├── core/                 # config, constantes, errores, theme, utils
+│   ├── data/                 # models, services, repositories
+│   └── ui/                   # views, viewmodels, widgets
+├── firmware/
+│   └── pet_iot_feeder/       # Firmware ESP32 (Arduino Framework)
+├── test/                     # Pruebas unitarias/widget
 └── docs/
     ├── arquitectura.md
     ├── backlog.md
-    └── setup-firebase.md
+    ├── setup-firebase.md
+    └── sprints/
+        ├── sprint-01.md
+        └── sprint-02.md
 ```
 
-> En fases posteriores se agregarán: `android/`, `lib/` (estructura MVVM con `models/`, `viewmodels/`, `views/`, `services/`, `repositories/`, `utils/`), `firmware/esp32/`, `functions/` (Cloud Functions TypeScript/Node), `assets/`, entre otros.
+> En fases posteriores se agregarán: `functions/` (Cloud Functions TypeScript/Node) para las alertas FCM + email, `assets/`, entre otros.
+
+### 10.1 Dispensación manual y horarios (Sprint 2)
+
+- **Dispensación manual configurable:** el dashboard permite elegir la cantidad
+  (gramos de comida o mililitros de agua) con un slider **5–300** y presets,
+  confirmar la acción y ver feedback. El comando se publica por **MQTT QoS 1** en
+  `petiot/v1/{deviceId}/cmd`.
+- **Mapeo porción ↔ cantidad:** la app envía `grams`/`ml` y también `portions`,
+  derivadas con `FOOD_PORTION_G = 50 g` y `PUMP_ML_PER_PORTION = 50 ml`. El
+  firmware (`config.h`) acepta ambas y aplica los topes de seguridad. Ajustar
+  estos factores al calibrar el hardware real.
+- **Horarios:** CRUD en `/devices/{deviceId}/schedules/{id}` con el contrato del
+  firmware (`time`, `target`, `foodAmount_g`, `waterAmount_ml`, `days[1..7]`,
+  `enabled`). La **ejecución es local en el ESP32** (ADR-003); la app muestra el
+  estado de sincronización tras cada cambio.
+
+> Los sprints cerrados y sus retrospectivas se documentan en
+> [docs/sprints/](./docs/sprints/).
 
 ## 11. Getting Started
 
