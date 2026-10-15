@@ -198,10 +198,15 @@ bool logEvent(const char* type,
               bool success) {
   if (!isReady()) return false;
 
-  const uint64_t ts = Scheduler::epochMs();
+  const uint64_t ts = Scheduler::epochMs();  // epoch ms UTC
   // eventId único por timestamp + contador (evita colisiones en el mismo ms).
+  // Se formatea con snprintf para no depender de un constructor de String para
+  // enteros de 64 bits (portabilidad entre versiones del core ESP32).
   static uint32_t seq = 0;
-  const String eventId = String((unsigned long long)ts) + "_" + String(seq++);
+  char idbuf[32];
+  snprintf(idbuf, sizeof(idbuf), "%llu_%lu",
+           (unsigned long long)ts, (unsigned long)seq++);
+  const String eventId(idbuf);
 
   FirebaseJson json;
   json.set("type", type);

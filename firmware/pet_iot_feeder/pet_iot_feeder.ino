@@ -202,12 +202,7 @@ void loop() {
 
   // 3b) Registrar evento de comando manual (diferido, sin bloquear el callback)
   if (manualEventPending && FirebaseHelper::isReady()) {
-    manualEventPending = false;
-    FirebaseHelper::logEvent(manualEventType, manualEventAmountG, manualEventAmountMl,
-                             "manual_app", "Comando manual MQTT", true);
-    FirebaseHelper::writeState(Sensors::foodLevelPct(), Sensors::waterLevelPct(),
-                               Sensors::foodWeightG(), Sensors::waterDistanceCm(),
-                               currentStatus(), true);
+    flushManualEvent();
   }
 
   // 4) Lectura de sensores
