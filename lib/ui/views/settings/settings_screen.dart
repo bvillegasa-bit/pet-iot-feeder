@@ -130,6 +130,21 @@ class SettingsScreen extends StatelessWidget {
                       ? '—'
                       : StatusHelper.formatTimestamp(device.lastSeen),
                 ),
+                const Divider(height: 20),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_active_outlined),
+                  title: const Text('Umbrales de alerta'),
+                  subtitle: const Text(
+                      'Nivel de comida/agua y cooldown de notificaciones'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: auth.primaryDeviceId == null
+                      ? null
+                      : () => Navigator.pushNamed(
+                            context,
+                            AppRoutes.thresholds,
+                          ),
+                ),
               ],
             ),
           ),

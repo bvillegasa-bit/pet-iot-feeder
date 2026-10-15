@@ -12,10 +12,12 @@ import 'ui/viewmodels/auth_viewmodel.dart';
 import 'ui/viewmodels/dashboard_viewmodel.dart';
 import 'ui/viewmodels/history_viewmodel.dart';
 import 'ui/viewmodels/schedule_viewmodel.dart';
+import 'ui/viewmodels/thresholds_viewmodel.dart';
 import 'ui/views/auth/login_screen.dart';
 import 'ui/views/auth/register_screen.dart';
 import 'ui/views/home/home_screen.dart';
 import 'ui/views/schedule/schedule_edit_screen.dart';
+import 'ui/views/settings/thresholds_screen.dart';
 import 'ui/views/splash/splash_screen.dart';
 
 /// Raíz de la app: MultiProvider (MVVM) + MaterialApp con rutas named.
@@ -52,6 +54,9 @@ class PetIotFeederApp extends StatelessWidget {
         ChangeNotifierProvider<HistoryViewModel>(
           create: (_) => HistoryViewModel(repository: historyRepository),
         ),
+        ChangeNotifierProvider<ThresholdsViewModel>(
+          create: (_) => ThresholdsViewModel(repository: deviceRepository),
+        ),
       ],
       child: MaterialApp(
         title: AppStrings.appName,
@@ -78,6 +83,7 @@ class PetIotFeederApp extends StatelessWidget {
           AppRoutes.register: (_) => const RegisterScreen(),
           AppRoutes.home: (_) => const HomeScreen(),
           AppRoutes.scheduleEdit: (_) => const ScheduleEditScreen(),
+          AppRoutes.thresholds: (_) => const ThresholdsScreen(),
         },
       ),
     );

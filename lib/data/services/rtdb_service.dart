@@ -4,6 +4,7 @@ import 'package:firebase_database/firebase_database.dart';
 import '../../core/errors/app_exception.dart';
 import '../models/activity_event.dart';
 import '../models/device.dart';
+import '../models/device_thresholds.dart';
 import '../models/feeding_schedule.dart';
 import '../models/user_profile.dart';
 
@@ -101,6 +102,19 @@ class RtdbService {
     }
   }
 
+  /// Stream de los umbrales de alerta (`/devices/{deviceId}/config/thresholds`).
+  Stream<DeviceThresholds> watchThresholds(String deviceId) {
+    _ensureAvailable();
+    try {
+      return _ref('devices/$deviceId/config/thresholds')
+          .onValue
+          .map((DatabaseEvent e) =>
+              DeviceThresholds.fromMap(_asMap(e.snapshot.value)));
+    } catch (e) {
+      throw AppException('Error escuchando umbrales: $e');
+    }
+  }
+
   /// Perfil del usuario `/users/{uid}`.
   Stream<UserProfile> watchUserProfile(String uid) {
     _ensureAvailable();
@@ -165,6 +179,20 @@ class RtdbService {
       await _ref('devices/$deviceId/info/ownerUid').set(uid);
     } catch (e) {
       throw AppException('No se pudo vincular el dispositivo: $e');
+    }
+  }
+
+  /// Guarda los umbrales de alerta del dispositivo (US-604).
+  Future<void> saveThresholds(
+    String deviceId,
+    DeviceThresholds thresholds,
+  ) async {
+    _ensureAvailable();
+    try {
+      await _ref('devices/$deviceId/config/thresholds')
+          .set(thresholds.toMap());
+    } catch (e) {
+      throw AppException('No se pudieron guardar los umbrales: $e');
     }
   }
 

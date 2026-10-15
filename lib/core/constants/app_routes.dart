@@ -11,6 +11,7 @@ class AppRoutes {
   static const String scheduleEdit = '/home/schedule/edit';
   static const String history = '/home/history';
   static const String settings = '/home/settings';
+  static const String thresholds = '/home/settings/thresholds';
 
   /// Argumento opcional para editar un horario existente (scheduleId).
   static const String scheduleEditArg = 'scheduleId';

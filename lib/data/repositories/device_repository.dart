@@ -4,6 +4,7 @@ import 'dart:math';
 import '../../core/constants/app_config.dart';
 import '../../core/errors/app_exception.dart';
 import '../models/device.dart';
+import '../models/device_thresholds.dart';
 import '../services/mqtt_service.dart';
 import '../services/rtdb_service.dart';
 
@@ -195,6 +196,47 @@ class DeviceRepository {
     }
   }
 
+  // --------------------------------------------------------------------------
+  // Umbrales de alerta configurables (US-604) — `/config/thresholds`.
+  // --------------------------------------------------------------------------
+
+  DeviceThresholds _demoThresholds = DeviceThresholds.defaults;
+  final StreamController<DeviceThresholds> _demoThresholdsController =
+      StreamController<DeviceThresholds>.broadcast();
+
+  /// Stream de umbrales del dispositivo (RTDB o memoria en modo demo).
+  Stream<DeviceThresholds> watchThresholds(String deviceId) {
+    if (!AppConfig.isDemo) return _rtdb.watchThresholds(deviceId);
+    return _demoThresholdsStream();
+  }
+
+  Stream<DeviceThresholds> _demoThresholdsStream() async* {
+    yield _demoThresholds;
+    yield* _demoThresholdsController.stream;
+  }
+
+  /// Persiste los umbrales (RTDB o memoria en modo demo).
+  Future<void> saveThresholds(
+    String deviceId,
+    DeviceThresholds thresholds,
+  ) async {
+    if (AppConfig.isDemo) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      _demoThresholds = thresholds;
+      if (!_demoThresholdsController.isClosed) {
+        _demoThresholdsController.add(thresholds);
+      }
+      return;
+    }
+    try {
+      await _rtdb.saveThresholds(deviceId, thresholds);
+    } on AppException {
+      rethrow;
+    } catch (e) {
+      throw AppException('No se pudieron guardar los umbrales: $e');
+    }
+  }
+
   /// Telemetría en vivo (MQTT) — disponible en modo real.
   Stream<Map<String, dynamic>> get telemetryStream => _mqtt.telemetryStream;
 
@@ -208,6 +250,7 @@ class DeviceRepository {
     _demoTimer?.cancel();
     _demoTimer = null;
     await _demoController.close();
+    await _demoThresholdsController.close();
     await _mqtt.disconnect();
   }
 }
