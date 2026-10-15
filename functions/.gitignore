@@ -1,0 +1,13 @@
+# Dependencias y artefactos compilados de Cloud Functions
+node_modules/
+lib/
+
+# Variables de entorno (contienen credenciales SMTP) — NUNCA commitear
+.env
+.env.*
+!.env.example
+
+# Logs / cache
+*.log
+npm-debug.log*
+.firebase/

@@ -9,11 +9,12 @@
 /build/
 
 # Android
-android/.gradle/
+**/.gradle/
 android/app/*.apk
 android/app/*.aab
 android/app/google-services.json
 android/local.properties
+android/app/local.properties
 *.jks
 
 # iOS
@@ -24,6 +25,16 @@ ios/Runner/GoogleService-Info.plist
 .idea/
 .vscode/
 *.iml
+
+# Firebase / Cloud Functions
+.firebaserc
+.firebase/
+firebase-debug.log
+functions/node_modules/
+functions/lib/
+functions/.env
+functions/.env.*
+!functions/.env.example
 
 # Misc
 .DS_Store
