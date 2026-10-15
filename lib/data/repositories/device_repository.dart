@@ -11,7 +11,8 @@ import '../services/rtdb_service.dart';
 /// **MQTT** (comandos de baja latencia + telemetría en vivo).
 ///
 /// En modo demo simula niveles que varían periódicamente para poder
-/// probar la UI sin Firebase/broker reales.
+/// probar la UI sin Firebase/broker reales, incluyendo la transición de
+/// estado `idle → dispensing → idle` al dispensar (US-304).
 class DeviceRepository {
   DeviceRepository({
     required RtdbService rtdbService,
@@ -40,42 +41,120 @@ class DeviceRepository {
   int _demoFoodDir = -1;
   int _demoWaterDir = -1;
   int _demoTick = 0;
+  String? _demoDeviceId;
+  Device? _demoDevice;
+  Timer? _demoTimer;
+  final StreamController<Device> _demoController =
+      StreamController<Device>.broadcast();
 
   Stream<Device> _demoDeviceStream(String deviceId) {
-    return Stream<Device>.periodic(const Duration(seconds: 3), (_) {
-      _demoTick++;
-      final Random rnd = Random(_demoTick);
+    _demoDeviceId = deviceId;
+    _demoDevice ??= _buildDemoDevice();
+    _demoTimer ??=
+        Timer.periodic(const Duration(seconds: 3), (_) => _onDemoTick());
+    return _emitDemoCurrentThenUpdates();
+  }
 
-      // Los niveles varían lentamente y rebotan en los extremos.
-      if (_demoTick % 4 == 0) {
-        _demoFood = (_demoFood + _demoFoodDir * rnd.nextInt(3)).clamp(5, 95);
-        if (_demoFood <= 8 || _demoFood >= 92) _demoFoodDir *= -1;
-      }
-      if (_demoTick % 3 == 0) {
-        _demoWater = (_demoWater + _demoWaterDir * rnd.nextInt(3)).clamp(5, 95);
-        if (_demoWater <= 8 || _demoWater >= 92) _demoWaterDir *= -1;
-      }
+  Stream<Device> _emitDemoCurrentThenUpdates() async* {
+    final Device? current = _demoDevice;
+    if (current != null) yield current;
+    yield* _demoController.stream;
+  }
 
-      final bool low = _demoFood < AppConfig.lowLevelThreshold ||
-          _demoWater < AppConfig.lowLevelThreshold;
-      return Device(
-        deviceId: deviceId,
-        name: 'PET Feeder 01 (demo)',
-        model: 'pet-iot-feeder',
-        fw: 'v1.0.0-demo',
-        ownerUid: 'demo-uid',
-        registeredAt: DateTime.now()
-            .subtract(const Duration(days: 7))
-            .millisecondsSinceEpoch,
-        foodLevel: _demoFood,
-        waterLevel: _demoWater,
-        foodWeightG: (_demoFood * 3.6).round(), // aprox. depósito 360 g
-        waterDistCm: double.parse((30 - _demoWater * 0.2).toStringAsFixed(1)),
+  Device _buildDemoDevice() {
+    final bool low = _demoFood < AppConfig.lowLevelThreshold ||
+        _demoWater < AppConfig.lowLevelThreshold;
+    return Device(
+      deviceId: _demoDeviceId ?? AppConfig.demoDeviceId,
+      name: 'PET Feeder 01 (demo)',
+      model: 'pet-iot-feeder',
+      fw: 'v1.0.0-demo',
+      ownerUid: 'demo-uid',
+      registeredAt: DateTime.now()
+          .subtract(const Duration(days: 7))
+          .millisecondsSinceEpoch,
+      foodLevel: _demoFood,
+      waterLevel: _demoWater,
+      foodWeightG: (_demoFood * 3.6).round(), // aprox. depósito 360 g
+      waterDistCm: double.parse((30 - _demoWater * 0.2).toStringAsFixed(1)),
+      status: low ? 'low' : 'idle',
+      lastSeen: DateTime.now().millisecondsSinceEpoch,
+      online: true,
+    );
+  }
+
+  void _onDemoTick() {
+    // Mientras "dispensa", no se aplica la deriva natural de niveles.
+    if (_demoDevice?.status == 'dispensing') {
+      _emitDemo();
+      return;
+    }
+    _demoTick++;
+    final Random rnd = Random(_demoTick);
+
+    // Los niveles varían lentamente y rebotan en los extremos.
+    if (_demoTick % 4 == 0) {
+      _demoFood = (_demoFood + _demoFoodDir * rnd.nextInt(3)).clamp(5, 95);
+      if (_demoFood <= 8 || _demoFood >= 92) _demoFoodDir *= -1;
+    }
+    if (_demoTick % 3 == 0) {
+      _demoWater = (_demoWater + _demoWaterDir * rnd.nextInt(3)).clamp(5, 95);
+      if (_demoWater <= 8 || _demoWater >= 92) _demoWaterDir *= -1;
+    }
+
+    final bool low = _demoFood < AppConfig.lowLevelThreshold ||
+        _demoWater < AppConfig.lowLevelThreshold;
+    _demoDevice = (_demoDevice ?? _buildDemoDevice()).copyWith(
+      foodLevel: _demoFood,
+      waterLevel: _demoWater,
+      foodWeightG: (_demoFood * 3.6).round(),
+      waterDistCm: double.parse((30 - _demoWater * 0.2).toStringAsFixed(1)),
+      status: low ? 'low' : 'idle',
+      lastSeen: DateTime.now().millisecondsSinceEpoch,
+      online: true,
+    );
+    _emitDemo();
+  }
+
+  void _emitDemo() {
+    final Device? device = _demoDevice;
+    if (device != null && !_demoController.isClosed) {
+      _demoController.add(device);
+    }
+  }
+
+  /// Simula una dispensación: estado `dispensing` y consumo del depósito.
+  void _demoDispense(String target, int amount) {
+    final Device current = _demoDevice ?? _buildDemoDevice();
+    _demoDevice = current.copyWith(
+      status: 'dispensing',
+      lastSeen: DateTime.now().millisecondsSinceEpoch,
+    );
+    _emitDemo();
+
+    Timer(const Duration(milliseconds: 1400), () {
+      if (_demoController.isClosed) return;
+      final Device c = _demoDevice ?? current;
+      // Consumo aproximado del depósito según la cantidad dispensada.
+      final int delta = ((amount / 20).round()).clamp(1, 20);
+      final int newFood =
+          target == 'food' ? (_demoFood - delta).clamp(0, 100) : _demoFood;
+      final int newWater =
+          target == 'water' ? (_demoWater - delta).clamp(0, 100) : _demoWater;
+      _demoFood = newFood;
+      _demoWater = newWater;
+      final bool low = newFood < AppConfig.lowLevelThreshold ||
+          newWater < AppConfig.lowLevelThreshold;
+      _demoDevice = c.copyWith(
+        foodLevel: newFood,
+        waterLevel: newWater,
+        foodWeightG: (newFood * 3.6).round(),
+        waterDistCm: double.parse((30 - newWater * 0.2).toStringAsFixed(1)),
         status: low ? 'low' : 'idle',
         lastSeen: DateTime.now().millisecondsSinceEpoch,
-        online: true,
       );
-    }).take(100000);
+      _emitDemo();
+    });
   }
 
   // --------------------------------------------------------------------------
@@ -88,23 +167,26 @@ class DeviceRepository {
     await _mqtt.connect(deviceId: deviceId);
   }
 
-  /// Dispensa comida/agua publicando en `petiot/v1/{deviceId}/cmd`.
+  /// Dispensa comida/agua publicando en `petiot/v1/{deviceId}/cmd` (QoS 1).
+  ///
+  /// [amount] son gramos (comida) o mililitros (agua) según [target]
+  /// (US-301/302).
   Future<void> dispense({
     required String deviceId,
     required String target, // food | water
-    int portions = 1,
+    required int amount,
   }) async {
     if (AppConfig.isDemo) {
       // Simulación de latencia de red + comando aceptado.
-      await Future<void>.delayed(const Duration(milliseconds: 700));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      _demoDispense(target, amount);
       return;
     }
     try {
       await _mqtt.publishDispense(
         deviceId: deviceId,
         target: target,
-        portions: portions,
-        amount: 50, // porción por defecto (g/ml)
+        amount: amount,
       );
     } on AppException {
       rethrow;
@@ -122,5 +204,10 @@ class DeviceRepository {
   /// Estado de conexión de la app al broker.
   Stream<bool> get brokerConnectionStream => _mqtt.connectionStream;
 
-  Future<void> dispose() => _mqtt.disconnect();
+  Future<void> dispose() async {
+    _demoTimer?.cancel();
+    _demoTimer = null;
+    await _demoController.close();
+    await _mqtt.disconnect();
+  }
 }

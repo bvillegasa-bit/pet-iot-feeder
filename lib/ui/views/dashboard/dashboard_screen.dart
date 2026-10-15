@@ -8,6 +8,7 @@ import '../../../data/models/device.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/dashboard_viewmodel.dart';
 import '../../widgets/dispense_button.dart';
+import '../../widgets/dispense_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/level_indicator_card.dart';
 
@@ -70,6 +71,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
+  /// Flujo US-301/302/303: cantidad configurable → confirmación → comando.
+  Future<void> _openDispense({required bool isFood}) async {
+    final DashboardViewModel? vm = _viewModel;
+    if (vm == null || vm.isBusy) return;
+
+    final int? amount = await showDispenseQuantityDialog(
+      context,
+      isFood: isFood,
+    );
+    if (amount == null || !mounted) return;
+
+    final bool? confirm = await showDispenseConfirmDialog(
+      context,
+      isFood: isFood,
+      amount: amount,
+    );
+    if (confirm != true || !mounted) return;
+
+    if (isFood) {
+      await vm.dispenseFood(grams: amount);
+    } else {
+      await vm.dispenseWater(ml: amount);
+    }
+  }
+
   @override
   void dispose() {
     _viewModel?.removeListener(_onViewModelChanged);
@@ -113,56 +139,88 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: <Widget>[
-          // --- Estado de conexión ------------------------------------------
+          // --- Estado de conexión y del dispositivo (US-203/204) -----------
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Icon(
-                    device.online ? Icons.wifi : Icons.wifi_off,
-                    color: device.online
-                        ? AppColors.online
-                        : AppColors.offline,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(device.name,
-                            style: theme.textTheme.titleMedium),
-                        Text(
-                          device.online
-                              ? 'En línea · ${StatusHelper.statusLabel(device.status)}'
-                              : 'Desconectado',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: device.online
-                                ? AppColors.online
-                                : AppColors.offline,
-                          ),
-                        ),
-                        Text(
-                          'Última actividad: '
-                          '${StatusHelper.relativeTime(device.lastSeen)}',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                  Row(
                     children: <Widget>[
-                      Text(
-                        vm.mqttConnected ? 'MQTT ON' : 'MQTT OFF',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: vm.mqttConnected
-                              ? AppColors.online
-                              : AppColors.offline,
+                      Icon(
+                        device.online ? Icons.wifi : Icons.wifi_off,
+                        color: device.online
+                            ? AppColors.online
+                            : AppColors.offline,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(device.name,
+                                style: theme.textTheme.titleMedium),
+                            Text(
+                              device.online ? 'En línea' : 'Desconectado',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: device.online
+                                    ? AppColors.online
+                                    : AppColors.offline,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      Text('v${device.fw}',
-                          style: theme.textTheme.labelSmall),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: <Widget>[
+                          Text(
+                            vm.mqttConnected ? 'MQTT ON' : 'MQTT OFF',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: vm.mqttConnected
+                                  ? AppColors.online
+                                  : AppColors.offline,
+                            ),
+                          ),
+                          Text('v${device.fw}',
+                              style: theme.textTheme.labelSmall),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  // Estado del dispositivo (idle/dispensing/error/low).
+                  Row(
+                    children: <Widget>[
+                      Icon(
+                        StatusHelper.statusIcon(device.status),
+                        size: 20,
+                        color: StatusHelper.statusColor(device.status),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          StatusHelper.statusDescription(device.status),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: StatusHelper.statusColor(device.status),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: <Widget>[
+                      Icon(Icons.schedule,
+                          size: 16, color: theme.colorScheme.outline),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Última actividad: '
+                        '${StatusHelper.formatTimestamp(device.lastSeen)} '
+                        '(${StatusHelper.relativeTime(device.lastSeen)})',
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ],
                   ),
                 ],
@@ -170,6 +228,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
           const SizedBox(height: 12),
+
+          // --- Feedback en tiempo real de dispensación (US-304) ------------
+          if (vm.isDeviceDispensing) ...<Widget>[
+            Card(
+              color: StatusHelper.statusColor('dispensing').withValues(
+                    alpha: 0.12,
+                  ),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: <Widget>[
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      AppStrings.dispensingNow,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: StatusHelper.statusColor('dispensing'),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
 
           // --- Niveles ------------------------------------------------------
           LevelIndicatorCard(
@@ -196,8 +284,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: DispenseButton(
                   label: AppStrings.dispenseFood,
                   icon: Icons.fastfood,
-                  isLoading: vm.isDispensing,
-                  onPressed: () => vm.dispenseFood(),
+                  isLoading: vm.isBusy,
+                  onPressed: () => _openDispense(isFood: true),
                 ),
               ),
               const SizedBox(width: 12),
@@ -205,15 +293,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: DispenseButton(
                   label: AppStrings.dispenseWater,
                   icon: Icons.water_drop,
-                  isLoading: vm.isDispensing,
-                  onPressed: () => vm.dispenseWater(),
+                  isLoading: vm.isBusy,
+                  onPressed: () => _openDispense(isFood: false),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           Text(
-            'Los comandos se envían por MQTT a petiot/v1/${device.deviceId}/cmd',
+            'Los comandos se envían por MQTT (QoS 1) a '
+            'petiot/v1/${device.deviceId}/cmd en gramos (comida) o '
+            'mililitros (agua).',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: theme.colorScheme.outline),

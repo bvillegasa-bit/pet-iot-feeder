@@ -33,12 +33,22 @@ class AppStrings {
   static const String dispenseSuccess = 'Comando enviado al dispensador.';
   static const String dispenseDemoOk =
       'Dispensación simulada (modo demo).';
+  static const String dispenseCompleted = 'Dispensación completada.';
+  static const String dispenseQuantityTitle = 'Cantidad a dispensar';
+  static const String dispenseConfirmTitle = 'Confirmar dispensación';
+  static const String cancel = 'Cancelar';
+  static const String confirm = 'Confirmar';
+  static const String dispensingNow = 'Dispensando…';
 
   // Horarios.
   static const String scheduleEmpty =
       'No hay horarios programados. Crea el primero.';
   static const String scheduleSaved = 'Horario guardado.';
   static const String scheduleDeleted = 'Horario eliminado.';
+  static const String scheduleActive = 'Activos';
+  static const String scheduleInactive = 'Inactivos';
+  static const String scheduleSyncPending = 'Pendiente de sincronizar';
+  static const String scheduleSynced = 'Sincronizado con el ESP32';
 
   // Historial.
   static const String historyEmpty =

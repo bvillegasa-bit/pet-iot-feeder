@@ -63,6 +63,36 @@ class StatusHelper {
     }
   }
 
+  /// Color asociado al estado del dispositivo (US-204).
+  static Color statusColor(String status) {
+    switch (status) {
+      case 'dispensing':
+        return AppColors.eventDispense;
+      case 'error':
+        return AppColors.error;
+      case 'low':
+        return AppColors.levelLow;
+      case 'idle':
+      default:
+        return AppColors.levelOk;
+    }
+  }
+
+  /// Descripción ampliada del estado del dispositivo (US-204).
+  static String statusDescription(String status) {
+    switch (status) {
+      case 'dispensing':
+        return 'Dispensando ahora mismo';
+      case 'error':
+        return 'El dispositivo reportó un error';
+      case 'low':
+        return 'Nivel de depósito bajo';
+      case 'idle':
+      default:
+        return 'En reposo, listo para dispensar';
+    }
+  }
+
   /// Formatea un timestamp epoch (ms) como fecha/hora local legible.
   static String formatTimestamp(int? epochMs) {
     if (epochMs == null || epochMs <= 0) return '—';

@@ -7,6 +7,7 @@ import 'package:mqtt_client/mqtt_server_client.dart';
 
 import '../../core/constants/app_config.dart';
 import '../../core/errors/app_exception.dart';
+import '../../core/utils/dispense_helper.dart';
 
 /// Cliente MQTT de la app (ADR-002: comunicación híbrida MQTT + RTDB).
 ///
@@ -19,11 +20,20 @@ import '../../core/errors/app_exception.dart';
 /// `petiot/v1/{deviceId}/app-status` para que el firmware sepa cuándo la
 /// app se desconecta (el LWT sobre `status` corresponde al ESP32).
 ///
-/// TODO: reemplazar host/credenciales tras definir el broker definitivo
-///       (EMQX Cloud / HiveMQ) — ver AppConfig.mqttHost/mqttUsername.
+/// **US-801:** reconexión automática con *backoff* exponencial (1s → 30s).
+/// **US-802:** todos los comandos se publican con **QoS 1**.
 class MqttService {
   MqttServerClient? _client;
   String? _deviceId;
+
+  /// El usuario/repositorio quiere mantener la conexión (activa reconexión).
+  bool _wantConnected = false;
+  bool _disposed = false;
+  int _reconnectAttempt = 0;
+  Timer? _reconnectTimer;
+
+  static const Duration _baseBackoff = Duration(seconds: 1);
+  static const Duration _maxBackoff = Duration(seconds: 30);
 
   final StreamController<Map<String, dynamic>> _telemetryController =
       StreamController<Map<String, dynamic>>.broadcast();
@@ -31,6 +41,9 @@ class MqttService {
       StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<bool> _connectionController =
       StreamController<bool>.broadcast();
+
+  /// Último estado conocido de conexión al broker.
+  bool _lastConnectionState = false;
 
   /// Telemetría recibida del ESP32 (payload JSON del tópico `telemetry`).
   Stream<Map<String, dynamic>> get telemetryStream =>
@@ -42,6 +55,9 @@ class MqttService {
   /// true/false según conexión con el broker.
   Stream<bool> get connectionStream => _connectionController.stream;
 
+  /// Último valor emitido por [connectionStream] (para renderizar sin esperar).
+  bool get lastConnectionState => _lastConnectionState;
+
   bool get isConnected =>
       _client?.connectionStatus?.state == MqttConnectionState.connected;
 
@@ -50,11 +66,31 @@ class MqttService {
   String statusTopic(String deviceId) => 'petiot/v1/$deviceId/status';
 
   /// Conecta al broker con LWT y se suscribe a `telemetry` y `status`.
+  ///
+  /// Si la primera conexión falla, la reconexión exponencial queda agendada
+  /// (la excepción se propaga para que la UI muestre el error una vez).
   Future<void> connect({required String deviceId}) async {
-    if (isConnected && _deviceId == deviceId) return;
-    await disconnect();
-
     _deviceId = deviceId;
+    _wantConnected = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    if (isConnected && _deviceId == deviceId) return;
+
+    await _teardown();
+    try {
+      await _open(deviceId);
+      _reconnectAttempt = 0;
+    } catch (e) {
+      _emitConnection(false);
+      _scheduleReconnect();
+      rethrow;
+    }
+  }
+
+  /// Abre un cliente nuevo y espera la conexión (uso interno + reconexión).
+  Future<void> _open(String deviceId) async {
+    if (_disposed) return;
+
     final String clientId =
         'app_${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
 
@@ -65,10 +101,17 @@ class MqttService {
     );
     client.logging(on: false);
     client.keepAlivePeriod = 20;
-    client.autoReconnect = true;
+    // La reconexión se gestiona aquí con backoff exponencial (no delegamos).
+    client.autoReconnect = false;
     client.resubscribeOnAutoReconnect = true;
-    client.onConnected = () => _connectionController.add(true);
-    client.onDisconnected = () => _connectionController.add(false);
+    client.onConnected = () {
+      _reconnectAttempt = 0;
+      _emitConnection(true);
+    };
+    client.onDisconnected = () {
+      _emitConnection(false);
+      _scheduleReconnect();
+    };
 
     // --- LWT de la app: se publica si cae la conexión inesperadamente. ---
     final String willPayload = jsonEncode(<String, dynamic>{
@@ -100,13 +143,13 @@ class MqttService {
         );
       }
     } on NoConnectionException catch (e) {
-      _connectionController.add(false);
+      _emitConnection(false);
       throw AppException('Broker MQTT no disponible: $e');
     } on SocketException catch (e) {
-      _connectionController.add(false);
+      _emitConnection(false);
       throw AppException('Error de red con el broker MQTT: ${e.message}');
     } catch (e) {
-      _connectionController.add(false);
+      _emitConnection(false);
       throw AppException('Error MQTT: $e');
     }
 
@@ -120,6 +163,35 @@ class MqttService {
         // Silencio: el stream de conexión notifica el estado.
       },
     );
+    _emitConnection(true);
+  }
+
+  /// Agenda un intento de reconexión con backoff exponencial (1s→30s).
+  void _scheduleReconnect() {
+    if (_disposed || !_wantConnected || _deviceId == null) return;
+    if (_reconnectTimer?.isActive ?? false) return;
+
+    final int attempt = _reconnectAttempt.clamp(0, 6);
+    final int ms = (_baseBackoff.inMilliseconds * (1 << attempt))
+        .clamp(_baseBackoff.inMilliseconds, _maxBackoff.inMilliseconds);
+    _reconnectAttempt++;
+
+    _reconnectTimer = Timer(Duration(milliseconds: ms), () async {
+      _reconnectTimer = null;
+      if (_disposed || !_wantConnected || isConnected) return;
+      try {
+        await _teardown();
+        await _open(_deviceId!);
+      } catch (_) {
+        // Se reintenta con el siguiente backoff.
+        _scheduleReconnect();
+      }
+    });
+  }
+
+  void _emitConnection(bool connected) {
+    _lastConnectionState = connected;
+    if (!_connectionController.isClosed) _connectionController.add(connected);
   }
 
   void _onMessage(List<MqttReceivedMessage<MqttMessage>> messages) {
@@ -143,28 +215,33 @@ class MqttService {
     }
   }
 
-  /// Publica un comando de dispensación en `.../cmd` (JSON, QoS 1).
+  /// Publica un comando de dispensación en `.../cmd` (JSON, **QoS 1**).
   ///
-  /// Payload publicado:
+  /// US-301/302: la cantidad configurable se envía como `grams` (comida) o
+  /// `ml` (agua). Se incluye también `portions` (mapeo porción) y los campos
+  /// `type/target/amount` por compatibilidad con `docs/arquitectura.md` §5.
+  ///
+  /// Payload comida:
   /// ```json
-  /// {"action":"dispense_food","portions":1,
-  ///  "type":"dispense","target":"food","amount":50,
+  /// {"action":"dispense_food","grams":120,"portions":2,
+  ///  "type":"dispense","target":"food","amount":120,
   ///  "cmdId":"c_...","ts":1759766400000}
   /// ```
-  /// `action/portions` es el contrato solicitado por la app; `type/target/
-  /// amount` se incluyen por compatibilidad con `docs/arquitectura.md` §5.
   Future<void> publishDispense({
     required String deviceId,
     required String target, // food | water
-    int portions = 1,
-    int amount = 50, // gramos o mililitros
+    required int amount, // gramos o mililitros
   }) async {
     final bool isFood = target == 'food';
+    final int portions =
+        isFood ? DispenseHelper.foodPortions(amount) : DispenseHelper.waterPortions(amount);
+
     await publishJson(
       deviceId: deviceId,
       topicSuffix: 'cmd',
       payload: <String, dynamic>{
         'action': isFood ? 'dispense_food' : 'dispense_water',
+        if (isFood) 'grams': amount else 'ml': amount,
         'portions': portions,
         'type': 'dispense',
         'target': target,
@@ -184,7 +261,10 @@ class MqttService {
     if (!isConnected || _deviceId != deviceId) {
       await connect(deviceId: deviceId);
     }
-    final MqttClient client = _client!;
+    final MqttClient? client = _client;
+    if (client == null || !isConnected) {
+      throw const AppException('MQTT no conectado: comando no enviado.');
+    }
     try {
       final MqttClientPayloadBuilder builder = MqttClientPayloadBuilder();
       builder.addString(jsonEncode(payload));
@@ -198,17 +278,37 @@ class MqttService {
     }
   }
 
-  /// Desconexión limpia del broker.
-  Future<void> disconnect() async {
+  Future<void> _teardown() async {
     final MqttServerClient? client = _client;
     _client = null;
     if (client == null) return;
     try {
+      client.onConnected = null;
+      client.onDisconnected = null;
       if (client.connectionStatus?.state == MqttConnectionState.connected) {
         client.disconnect();
       }
     } catch (_) {
       // Ya desconectado: no hay nada que hacer.
     }
+  }
+
+  /// Desconexión limpia del broker (detiene la reconexión automática).
+  Future<void> disconnect() async {
+    _wantConnected = false;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _reconnectAttempt = 0;
+    await _teardown();
+    _emitConnection(false);
+  }
+
+  /// Cierra recursos (llamar en tests o al destruir la app).
+  Future<void> dispose() async {
+    _disposed = true;
+    await disconnect();
+    await _telemetryController.close();
+    await _statusController.close();
+    await _connectionController.close();
   }
 }
