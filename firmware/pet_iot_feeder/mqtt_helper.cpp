@@ -7,6 +7,7 @@
 #include <ArduinoJson.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
+#include <math.h>
 
 #include "config.h"
 #include "scheduler.h"
@@ -38,27 +39,56 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
     return;
   }
 
-  // Formato solicitado por la app: {"action":"dispense_food","portions":1}
+  // Formato preferido (app US-301/302):
+  //   {"action":"dispense_food","grams":150,"portions":3,"target":"food",...}
+  //   {"action":"dispense_water","ml":120,"portions":2,"target":"water",...}
   const char* action = doc["action"] | "";
   int portions = doc["portions"] | 0;
 
-  // Compatibilidad con docs Â§5: {"type":"dispense","target":"food","amount":50}
+  // Cantidades configurables (gramos/ml) enviadas por la app.
+  float grams = doc["grams"] | 0.0f;
+  float ml = doc["ml"] | 0.0f;
+
+  // Compatibilidad con docs §5: {"type":"dispense","target":"food","amount":50}
+  // 'amount' se interpreta como gramos (comida) o mililitros (agua).
   if (strlen(action) == 0) {
     const char* type = doc["type"] | "";
     const char* target = doc["target"] | "";
     if (strcmp(type, "dispense") == 0) {
-      action = (strcmp(target, "food") == 0) ? "dispense_food" : "dispense_water";
-      if (portions <= 0) portions = 1;  // amount se interpreta en el actuador
+      action = (strcmp(target, "water") == 0) ? "dispense_water" : "dispense_food";
+      const float amount = doc["amount"] | 0.0f;
+      if (strcmp(target, "water") == 0) {
+        ml = amount;
+      } else {
+        grams = amount;
+      }
     }
   }
 
   if (strlen(action) == 0) {
-    Serial.println("[MQTT] Comando sin 'action' vÃ¡lido; se ignora.");
+    Serial.println("[MQTT] Comando sin 'action' válido; se ignora.");
     return;
   }
-  if (portions <= 0) portions = 1;
 
-  Serial.printf("[MQTT] Comando recibido: action=%s portions=%d\n", action, portions);
+  const bool isWater = strcmp(action, "dispense_water") == 0 ||
+                       strcmp(action, "water") == 0;
+
+  // Deriva 'portions' desde la cantidad física si no viene explícita.
+  if (portions <= 0) {
+    if (isWater && ml > 0.0f) {
+      portions = (int)lroundf(ml / PUMP_ML_PER_PORTION);
+    } else if (!isWater && grams > 0.0f) {
+      portions = (int)lroundf(grams / FOOD_PORTION_G);
+    }
+  }
+
+  // Aplica topes de seguridad según el actuador.
+  const int maxPortions = isWater ? PUMP_MAX_PORTIONS : SERVO_MAX_PORTIONS;
+  if (portions <= 0) portions = 1;
+  if (portions > maxPortions) portions = maxPortions;
+
+  Serial.printf("[MQTT] Comando: action=%s portions=%d (g=%.1f ml=%.1f)\n",
+                action, portions, grams, ml);
   if (commandCb != nullptr) commandCb(String(action), portions);
 }
 
