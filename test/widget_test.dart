@@ -37,4 +37,30 @@ void main() {
       AppColors.levelOk,
     );
   });
+
+  test('StatusHelper: color, icono y descripción por estado (US-204)', () {
+    expect(StatusHelper.statusColor('dispensing'), AppColors.eventDispense);
+    expect(StatusHelper.statusColor('error'), AppColors.error);
+    expect(StatusHelper.statusColor('low'), AppColors.levelLow);
+    expect(StatusHelper.statusColor('idle'), AppColors.levelOk);
+    // Estado desconocido cae en 'idle' (default) sin lanzar.
+    expect(StatusHelper.statusColor('weird'), AppColors.levelOk);
+
+    expect(StatusHelper.statusDescription('dispensing'), contains('Dispens'));
+    expect(StatusHelper.statusDescription('error'), contains('error'));
+    expect(StatusHelper.statusDescription('idle'), contains('reposo'));
+
+    expect(StatusHelper.statusLabel('low'), 'Nivel bajo');
+    expect(StatusHelper.statusIcon('error'), Icons.error_outline);
+  });
+
+  test('StatusHelper.formatTimestamp y relativeTime manejan valores nulos', () {
+    expect(StatusHelper.formatTimestamp(null), '—');
+    expect(StatusHelper.formatTimestamp(0), '—');
+    expect(StatusHelper.relativeTime(null), 'desconocido');
+    expect(StatusHelper.relativeTime(0), 'desconocido');
+
+    final int now = DateTime.now().millisecondsSinceEpoch;
+    expect(StatusHelper.relativeTime(now), contains('segundos'));
+  });
 }
