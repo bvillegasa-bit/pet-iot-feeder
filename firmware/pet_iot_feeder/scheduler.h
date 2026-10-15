@@ -7,7 +7,11 @@
 //  - Mantiene en memoria los horarios sincronizados desde RTDB.
 //  - Revisa periódicamente si la hora/día local coincide con algún horario y
 //    dispara un callback (la .ino se encarga de actuar + registrar el evento).
-//  - Idempotencia: nunca dispara dos veces el mismo horario el mismo minuto.
+//  - Idempotencia (US-710): clave "YYYY-MM-DD:<scheduleId>" persistida en NVS
+//    (Preferences); nunca dispara dos veces el mismo horario el mismo día,
+//    ni siquiera tras un reinicio del ESP32.
+//  - Solo requiere NTP una vez al arrancar; después opera sin internet. Si no
+//    hay hora sincronizada, suspende la ejecución y avisa por Serial.
 // ============================================================================
 
 #include <Arduino.h>
