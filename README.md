@@ -137,7 +137,8 @@ pet-iot-feeder/
     ├── setup-firebase.md
     └── sprints/
         ├── sprint-01.md
-        └── sprint-02.md
+        ├── sprint-02.md
+        └── sprint-03.md
 ```
 
 > En fases posteriores se agregarán: `functions/` (Cloud Functions TypeScript/Node) para las alertas FCM + email, `assets/`, entre otros.
@@ -156,6 +157,25 @@ pet-iot-feeder/
   firmware (`time`, `target`, `foodAmount_g`, `waterAmount_ml`, `days[1..7]`,
   `enabled`). La **ejecución es local en el ESP32** (ADR-003); la app muestra el
   estado de sincronización tras cada cambio.
+
+### 10.2 Firmware ESP32 (Sprint 3)
+
+- **Wi-Fi + MQTT:** reconexión no bloqueante; **LWT** retained para
+  `online/offline`; suscripción a `cmd` y publicación de `telemetry`/`status`.
+- **Firebase RTDB:** estado (`state`) y eventos (`events`) con **timestamps
+  UTC** (epoch ms) vía Firebase-ESP-Client.
+- **Sensores:** HX711 (celda 5 kg, factor de calibración editable) y
+  JSN-SR04T (ECHO con divisor 1 kΩ/2 kΩ).
+- **Actuadores:** servo MG996R (GPIO18) y bomba vía MOSFET IRF520 (GPIO19) con
+  diodo 1N4007.
+- **Horarios locales (ADR-003):** sincronización NTP (una vez) + ejecución
+  **offline**; **idempotencia** persistida en NVS con clave
+  `"YYYY-MM-DD:<scheduleId>"` (evita duplicados incluso tras reinicio).
+- **Historial:** la app muestra las dispensaciones leídas de RTDB
+  (`HistoryScreen`), con filtro por mes ya disponible.
+
+> Guía de librerías, cableado, calibración y pines: [`firmware/README.md`](./firmware/README.md).
+> ⚠️ La **compilación en hardware** (`pio run`) queda pendiente de ejecutar en laboratorio.
 
 > Los sprints cerrados y sus retrospectivas se documentan en
 > [docs/sprints/](./docs/sprints/).
