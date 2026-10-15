@@ -1,0 +1,42 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "devices": {
+      "$deviceId": {
+        ".read": "auth != null && root.child('users').child(auth.uid).child('devices').child($deviceId).exists()",
+        ".write": "auth != null && root.child('users').child(auth.uid).child('devices').child($deviceId).exists()",
+        "info": {
+          "ownerUid": {
+            ".write": "auth != null && (!data.exists() || data.val() === auth.uid || root.child('users').child(auth.uid).child('devices').child($deviceId).exists())"
+          }
+        },
+        "state": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('devices').child($deviceId).exists()"
+        },
+        "telemetry": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('devices').child($deviceId).exists()"
+        },
+        "events": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('devices').child($deviceId).exists()"
+        },
+        "cmd": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('devices').child($deviceId).exists()",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('devices').child($deviceId).exists()"
+        },
+        "schedules": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('devices').child($deviceId).exists()",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('devices').child($deviceId).exists()"
+        },
+        "config": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('devices').child($deviceId).exists()",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('devices').child($deviceId).exists()"
+        }
+      }
+    }
+  }
+}
