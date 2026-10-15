@@ -98,6 +98,11 @@ firmware/
 | HX711 | bogde | Celda de carga |
 | ESP32Servo | madhephaestus | Servo con LEDC |
 | ArduinoJson | bblanchon | Parseo/serialización JSON |
+| Preferences | ESP32 core (incluida) | Persistencia NVS de la idempotencia de horarios |
+| time / configTime | ESP32 core (incluida) | Sincronización NTP para horarios locales |
+
+> **Versiones:** `platformio.ini` fija **ArduinoJson `^6.21.5`** porque el firmware
+> usa la API v6 (`StaticJsonDocument`, `serialized`), eliminada en ArduinoJson 7.x.
 
 Con PlatformIO se instalan automáticamente desde `platformio.ini`.
 
@@ -173,6 +178,25 @@ pio device monitor      # monitor serie (115200)
 - **Servo:** ajusta `SERVO_ANGLE_CLOSED`, `SERVO_ANGLE_OPEN` y `SERVO_OPEN_MS` hasta que cada porción deje caer la cantidad deseada.
 - **Bomba:** mide cuántos ml entrega en 1 segundo y ajusta `PUMP_ML_PER_SECOND` (por defecto 30 ml/s). `PUMP_ML_PER_PORTION` (50 ml) define el tamaño de una "porción" de agua.
 
+### 6.4 Horarios locales: NTP, idempotencia y modo offline
+
+- **NTP:** al arrancar, `Scheduler::begin()` configura `configTime` (zonas
+  `NTP_GMT_OFFSET_SEC = -5h`). La sincronización es **no bloqueante** y se
+  reintenta cada `RECONNECT_INTERVAL_MS` hasta obtener una hora válida
+  (año ≥ 2020).
+- **Ejecución local:** una vez sincronizada la hora, los horarios se evalúan
+  contra el **RTC interno** cada `SCHEDULER_CHECK_MS` (30 s). **No se requiere
+  internet ni broker** en ese momento: si Wi-Fi/MQTT/Firebase caen, los horarios
+  siguen disparándose localmente (ADR-003).
+- **Sin NTP (degradado):** si nunca se obtuvo hora válida, los horarios quedan
+  **suspendidos** y se imprime por Serial
+  `[Scheduler] Horarios suspendidos: hora NTP no sincronizada.`
+- **Idempotencia (US-710):** cada disparo se registra con la clave
+  `"YYYY-MM-DD:<scheduleId>"` en **NVS (Preferences**, namespace `petfeeder`,
+  clave `fired`)**. Esto evita duplicados **incluso tras un reinicio** dentro
+  del mismo día. La clave va por `scheduleId`, por lo que el orden de los
+  horarios en RTDB no afecta la idempotencia.
+
 ---
 
 ## 7. Contratos de comunicación
@@ -198,6 +222,11 @@ pio device monitor      # monitor serie (115200)
 ```
 
 > El parser de horarios acepta tanto el contrato de la app (`time`, `foodAmount_g`, `waterAmount_ml`, `target`, `days`) como un esquema alterno (`hour`, `minute`, `portions`).
+>
+> **Timestamps:** `state.lastSeen` y `events.timestamp` se escriben como
+> **epoch en milisegundos UTC** (`time(nullptr) * 1000`), independientes de la
+> zona horaria local (UTC-5 solo afecta la ejecución de horarios, no las marcas
+> de tiempo).
 
 ---
 
