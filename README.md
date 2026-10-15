@@ -130,18 +130,22 @@ pet-iot-feeder/
 │   └── ui/                   # views, viewmodels, widgets
 ├── firmware/
 │   └── pet_iot_feeder/       # Firmware ESP32 (Arduino Framework)
+├── functions/                # Cloud Functions (Node 20 + TypeScript) — alertas FCM + email
+├── database.rules.json       # Reglas de seguridad RTDB
+├── firebase.json             # Config de Firebase (functions + database + emuladores)
 ├── test/                     # Pruebas unitarias/widget
 └── docs/
     ├── arquitectura.md
     ├── backlog.md
     ├── setup-firebase.md
+    ├── reglas-rtdb.md
+    ├── validacion.md
     └── sprints/
         ├── sprint-01.md
         ├── sprint-02.md
-        └── sprint-03.md
+        ├── sprint-03.md
+        └── sprint-04.md
 ```
-
-> En fases posteriores se agregarán: `functions/` (Cloud Functions TypeScript/Node) para las alertas FCM + email, `assets/`, entre otros.
 
 ### 10.1 Dispensación manual y horarios (Sprint 2)
 
@@ -176,6 +180,28 @@ pet-iot-feeder/
 
 > Guía de librerías, cableado, calibración y pines: [`firmware/README.md`](./firmware/README.md).
 > ⚠️ La **compilación en hardware** (`pio run`) queda pendiente de ejecutar en laboratorio.
+
+### 10.3 Alertas, umbrales e historial (Sprint 4)
+
+- **Cloud Functions** (`functions/`, Node 20 + TypeScript): trigger
+  `onValueUpdated` sobre `/devices/{deviceId}/state` que evalúa los umbrales de
+  `foodLevel`/`waterLevel`, aplica **cooldown** por `(deviceId + tipo)`
+  persistido en `/alerts/cooldown` y envía **FCM** (US-903) + **email**
+  (nodemailer, US-904); registra eventos `low_food`/`low_water` en el historial.
+  Guía de despliegue y SMTP: [`functions/README.md`](./functions/README.md).
+- **Umbrales configurables** (US-604): pantalla en *Ajustes → Umbrales de
+  alerta* para comida %, agua % y cooldown; se guardan en
+  `/devices/{deviceId}/config/thresholds`.
+- **Reglas RTDB** (US-906): aislamiento por usuario/dispositivo.
+  Ver [`docs/reglas-rtdb.md`](./docs/reglas-rtdb.md).
+- **Historial** (US-502/US-503/US-505): filtro por **mes/año** y por **tipo**
+  (Dispensaciones / Alertas / Errores), con retención mínima de 1 mes.
+- **Validación E2E** (Épico 11): plan de pruebas en
+  [`docs/validacion.md`](./docs/validacion.md).
+
+> ⚠️ El **despliegue real** de Functions/Rules y el envío efectivo de FCM/email
+> requieren un proyecto Firebase y credenciales SMTP; hasta entonces se marcan
+> como **pendientes de entorno real**.
 
 > Los sprints cerrados y sus retrospectivas se documentan en
 > [docs/sprints/](./docs/sprints/).
