@@ -12,6 +12,7 @@ import 'data/services/firebase_auth_service.dart';
 import 'data/services/mqtt_service.dart';
 import 'data/services/notification_service.dart';
 import 'data/services/rtdb_service.dart';
+import 'firebase_options.dart';
 import 'ui/viewmodels/auth_viewmodel.dart';
 
 Future<void> main() async {
@@ -27,18 +28,12 @@ Future<void> main() async {
   // -------------------------------------------------------------------------
   // Firebase
   // -------------------------------------------------------------------------
-  // TODO: reemplazar tras `flutterfire configure`, que genera
-  // lib/firebase_options.dart y android/app/google-services.json:
-  //
-  //   await Firebase.initializeApp(
-  //     options: DefaultFirebaseOptions.currentPlatform,
-  //   );
-  //
-  // Mientras tanto, si Firebase no puede inicializarse, la app entra en
-  // MODO DEMO (datos simulados, banner "Modo demo").
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
     AppConfig.isDemo = false;
+    debugPrint('✅ Firebase inicializado correctamente');
   } catch (e) {
     debugPrint('⚠ Firebase no inicializado → MODO DEMO. Detalle: $e');
     debugPrint(
