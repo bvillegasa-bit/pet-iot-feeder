@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_config.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/utils/status_helper.dart';
 import '../../../data/models/device.dart';
@@ -25,6 +26,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   DashboardViewModel? _viewModel;
   bool _noDevice = false;
   bool _showingMessage = false;
+  final TextEditingController _deviceIdController = TextEditingController(
+    text: AppConfig.defaultDeviceId,
+  );
 
   @override
   void initState() {
@@ -36,16 +40,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (!mounted) return;
     final AuthViewModel auth = context.read<AuthViewModel>();
     final String? deviceId = auth.primaryDeviceId;
-    if (deviceId == null) {
+    if (deviceId == null || deviceId.isEmpty) {
       setState(() => _noDevice = true);
       return;
     }
+    setState(() => _noDevice = false);
     final DashboardViewModel vm = context.read<DashboardViewModel>();
     if (_viewModel == null) {
       _viewModel = vm;
       vm.addListener(_onViewModelChanged);
     }
     vm.start(deviceId);
+  }
+
+  Future<void> _linkDevice() async {
+    final String deviceId = _deviceIdController.text.trim();
+    if (deviceId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ingresa el ID del dispositivo')),
+      );
+      return;
+    }
+    final AuthViewModel auth = context.read<AuthViewModel>();
+    final bool ok = await auth.linkDevice(deviceId);
+    if (!mounted) return;
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Dispositivo vinculado correctamente')),
+      );
+      _start();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(auth.errorMessage ?? 'No se pudo vincular el dispositivo'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
   }
 
   void _onViewModelChanged() {
@@ -99,20 +130,69 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void dispose() {
     _viewModel?.removeListener(_onViewModelChanged);
+    _deviceIdController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final DashboardViewModel vm = context.watch<DashboardViewModel>();
+    final AuthViewModel auth = context.watch<AuthViewModel>();
     final ThemeData theme = Theme.of(context);
 
     if (_noDevice) {
-      return const EmptyState(
-        icon: Icons.devices_outlined,
-        message:
-            'Aún no tienes un dispositivo vinculado.\n'
-            'Vincula tu PET Feeder para ver sus niveles (US-103).',
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Icon(Icons.devices_outlined,
+                  size: 72, color: theme.colorScheme.outline),
+              const SizedBox(height: 16),
+              Text(
+                'Aún no tienes un dispositivo vinculado',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Ingresa el ID del ESP32 que configuraste en secrets.h\n(ej. pet-feeder-01)',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: theme.colorScheme.outline),
+              ),
+              const SizedBox(height: 24),
+              TextField(
+                controller: _deviceIdController,
+                decoration: const InputDecoration(
+                  labelText: 'Device ID',
+                  prefixIcon: Icon(Icons.router_outlined),
+                  hintText: 'pet-feeder-01',
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: auth.isBusy ? null : _linkDevice,
+                icon: auth.isBusy
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.link),
+                label: Text(auth.isBusy ? 'Vinculando...' : 'Vincular dispositivo'),
+              ),
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: () => _start(),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Volver a comprobar'),
+              ),
+            ],
+          ),
+        ),
       );
     }
 
