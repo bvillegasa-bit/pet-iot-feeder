@@ -21,14 +21,14 @@
 #define DEVICE_MODEL "pet-iot-feeder"
 
 // ---------------------------------------------------------------------------
-//  PINOUT EXACTO (no cambiar - definido en docs/arquitectura.md §7)
+//  PINOUT EXACTO (actualizado según manual físico definitivo)
 // ---------------------------------------------------------------------------
-#define PIN_SERVO       18   // Servo MG996R (PWM LEDC 50 Hz, alimentación 5V externa)
-#define PIN_PUMP        19   // MOSFET IRF520 -> bomba sumergible 5V (diodo 1N4007)
-#define PIN_HX711_DT    25   // HX711 DT  (Data)
-#define PIN_HX711_SCK   26   // HX711 SCK (Clock)
-#define PIN_SONAR_TRIG  27   // JSN-SR04T V3.0 TRIG
-#define PIN_SONAR_ECHO  14   // JSN-SR04T V3.0 ECHO (divisor 1k/2k -> 3.3V)
+#define PIN_SERVO       18   // Servo SG90 (PWM LEDC 50 Hz, alimentación 5V externa)
+#define PIN_PUMP        23   // Reservado para driver MOSFET lógico 3.3V (bomba directa a 5V en prueba)
+#define PIN_HX711_DT    32   // HX711 DT  (Data)
+#define PIN_HX711_SCK   33   // HX711 SCK (Clock)
+#define PIN_SONAR_TRIG   5   // AJ-SR04M TRIG
+#define PIN_SONAR_ECHO  19   // AJ-SR04M ECHO (divisor 1kΩ/2kΩ -> 3.3V)
 
 // ---------------------------------------------------------------------------
 //  Actuador 1: Servo MG996R (dispensa comida)
@@ -70,7 +70,7 @@
 #define HX711_TARE_ON_BOOT       true     // tarar automáticamente al arrancar
 
 // ---------------------------------------------------------------------------
-//  Sensor ultrasónico JSN-SR04T V3.0 (nivel de agua)
+//  Sensor ultrasónico AJ-SR04M (nivel de agua)
 // ---------------------------------------------------------------------------
 #define SONAR_TIMEOUT_US   30000UL  // timeout de pulseIn (~5 m máx.)
 #define SONAR_SAMPLES      5        // muestras a promediar
