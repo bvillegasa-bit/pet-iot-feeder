@@ -11,6 +11,7 @@
 
 #include "config.h"
 #include "secrets.h"
+#include "wifi_helper.h"
 
 namespace FirebaseHelper {
 
@@ -21,6 +22,14 @@ FirebaseAuth auth;
 FirebaseConfig config;
 
 bool started = false;
+
+// Motivo legible para diagnósticos cuando isReady() es false.
+const char* notReadyReason() {
+  if (!started) return "cliente Firebase no inicializado";
+  if (!WifiHelper::isConnected()) return "WiFi no conectado";
+  if (!Firebase.ready()) return "token/RTDB no listo (autenticando)";
+  return "listo";
+}
 
 // --- Parseo de un horario individual (objeto JSON) ---
 // Devuelve true si logró reconstruir un horario utilizable.
@@ -106,6 +115,8 @@ bool parseSchedule(const String& id, const String& raw, Schedule& out) {
 }  // namespace
 
 void begin() {
+  Serial.printf("[Firebase] Configurando cliente (DB=%s)...\n",
+                FIREBASE_DATABASE_URL);
   config.api_key = FIREBASE_API_KEY;
   config.database_url = FIREBASE_DATABASE_URL;
 
@@ -116,7 +127,10 @@ void begin() {
   // Callback de estado del token (renovación automática).
   config.token_status_callback = tokenStatusCallback;
 
+  Serial.println("[Firebase] Firebase.begin(): solicitando token (WiFi ya validado)...");
   Firebase.begin(&config, &auth);
+  Serial.println("[Firebase] Firebase.begin() retornó; esperando token/RTDB...");
+
   // La gestión de Wi-Fi la realiza WifiHelper, por lo que no delegamos la
   // reconexión al SDK (evita dos manejadores compitiendo por la interfaz).
   Firebase.reconnectWiFi(false);
@@ -130,12 +144,16 @@ void loop() {
 }
 
 bool isReady() {
-  return started && Firebase.ready();
+  // Sin WiFi no se consulta Firebase.ready(): evita estados engañosos y
+  // llamadas HTTPS que quedarían bloqueadas esperando la interfaz.
+  if (!started) return false;
+  if (!WifiHelper::isConnected()) return false;
+  return Firebase.ready();
 }
 
 int readSchedules(Schedule* out, int maxCount) {
   if (!isReady()) {
-    Serial.println("[Firebase] No listo: no se pueden leer horarios.");
+    Serial.printf("[Firebase] readSchedules omitido: %s.\n", notReadyReason());
     return 0;
   }
   if (out == nullptr || maxCount < 1) return 0;
@@ -172,7 +190,10 @@ bool writeState(float foodLevelPct,
                 float waterDistCm,
                 const char* status,
                 bool online) {
-  if (!isReady()) return false;
+  if (!isReady()) {
+    Serial.printf("[Firebase] writeState omitido: %s.\n", notReadyReason());
+    return false;
+  }
 
   FirebaseJson json;
   json.set("foodLevel", (double)foodLevelPct);
@@ -196,7 +217,10 @@ bool logEvent(const char* type,
               const char* origin,
               const char* detail,
               bool success) {
-  if (!isReady()) return false;
+  if (!isReady()) {
+    Serial.printf("[Firebase] logEvent omitido: %s.\n", notReadyReason());
+    return false;
+  }
 
   const uint64_t ts = Scheduler::epochMs();  // epoch ms UTC
   // eventId único por timestamp + contador (evita colisiones en el mismo ms).
@@ -226,7 +250,10 @@ bool logEvent(const char* type,
 }
 
 bool readOwnerUid(String& out) {
-  if (!isReady()) return false;
+  if (!isReady()) {
+    Serial.printf("[Firebase] readOwnerUid omitido: %s.\n", notReadyReason());
+    return false;
+  }
   const String path = String(RTDB_DEVICE_BASE) + "/info/ownerUid";
   if (Firebase.RTDB.getString(&fbdo, path.c_str())) {
     out = fbdo.stringData();

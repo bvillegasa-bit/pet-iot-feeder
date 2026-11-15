@@ -13,10 +13,14 @@
 
 namespace WifiHelper {
 
-// Inicia el subsistema Wi-Fi (no bloquea; la conexión ocurre en loop()).
+// Inicia el subsistema Wi-Fi (no bloquea; la conexión ocurre luego).
 void begin();
 
-// Debe llamarse en cada iteración de loop(). Gestiona reconexión por millis().
+// Debe llamarse con frecuencia desde loop(): supervisa el estado, imprime
+// transiciones y reintenta sin bloquear ni romper la asociación en curso.
+void ensureConnected();
+
+// Alias de compatibilidad: equivale a ensureConnected().
 void loop();
 
 // Indica si el ESP32 está asociado y con IP válida.

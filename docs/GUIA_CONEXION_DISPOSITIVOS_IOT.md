@@ -106,11 +106,12 @@ Si vas a usar un broker MQTT propio o público:
 
 ```cpp
 // ------------------------------ MQTT ------------------------------------------
-#define MQTT_BROKER   "broker.emqx.io"  // o tu broker
+#define MQTT_HOST     "broker.emqx.io"  // debe coincidir con la app (app_config.dart)
 #define MQTT_PORT     1883
 #define MQTT_USER     ""               // dejar vacío si no requiere
-#define MQTT_PASS     ""               // dejar vacío si no requiere
-#define DEVICE_ID     "pet-feeder-01"  // ÚNICO por dispositivo
+#define MQTT_PASSWORD ""               // dejar vacío si no requiere
+// DEVICE_ID se define en config.h ("pet-feeder-01"), NO en secrets.h.
+// Debe coincidir con el deviceId registrado en la app.
 ```
 
 ### 5.4 Rellenar credenciales Firebase

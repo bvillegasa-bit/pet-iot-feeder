@@ -23,6 +23,24 @@ PubSubClient mqtt(netClient);
 
 CommandFn commandCb = nullptr;
 unsigned long lastReconnectMs = 0;
+unsigned long lastFailLogMs = 0;
+bool warnedPlaceholderHost = false;
+
+const char* mqttStateName(int state) {
+  switch (state) {
+    case MQTT_CONNECTED:            return "CONNECTED";
+    case MQTT_CONNECT_BAD_PROTOCOL: return "BAD_PROTOCOL";
+    case MQTT_CONNECT_BAD_CLIENT_ID:return "BAD_CLIENT_ID";
+    case MQTT_CONNECT_UNAVAILABLE:  return "UNAVAILABLE";
+    case MQTT_CONNECT_BAD_CREDENTIALS: return "BAD_CREDENTIALS";
+    case MQTT_CONNECT_UNAUTHORIZED: return "UNAUTHORIZED";
+    case MQTT_CONNECT_FAILED:       return "CONNECT_FAILED";
+    case MQTT_CONNECT_TIMEOUT:      return "TIMEOUT";
+    case MQTT_CONNECTION_LOST:      return "CONNECTION_LOST";
+    case MQTT_DISCONNECTED:         return "DISCONNECTED";
+    default:                        return "UNKNOWN";
+  }
+}
 
 // --- Callback de suscripciÃ³n: parsea el comando y lo delega ---
 void onMessage(char* topic, byte* payload, unsigned int length) {
@@ -102,20 +120,43 @@ bool reconnect() {
   // (retained) en .../status, permitiendo a la app detectar offline.
   const char* willMsg = "{\"online\":false,\"fw\":\"" "v1.0.0" "\"}";
 
-  Serial.print("[MQTT] Conectando al broker...");
-  bool ok = mqtt.connect(clientId.c_str(),
-                         MQTT_USER,
-                         MQTT_PASSWORD,
-                         TOPIC_STATUS,
-                         MQTT_QOS,
-                         true,        // willRetain
-                         willMsg);
-  if (ok) {
-    Serial.println(" OK");
-    mqtt.subscribe(TOPIC_CMD, MQTT_QOS);
-    publishStatus(STATE_IDLE);  // "online" retained
+  Serial.printf("[MQTT] Conectando a %s:%d (clientId=%s)...\n",
+                MQTT_HOST, MQTT_PORT, clientId.c_str());
+  // Si no hay credenciales configuradas se conecta de forma anónima (como la
+  // app con broker.emqx.io). Si hay usuario, se envían usuario/password.
+  bool ok;
+  if (strlen(MQTT_USER) == 0) {
+    ok = mqtt.connect(clientId.c_str(),
+                      TOPIC_STATUS,
+                      MQTT_QOS,
+                      true,        // willRetain
+                      willMsg);
   } else {
-    Serial.printf(" fallo (rc=%d)\n", mqtt.state());
+    ok = mqtt.connect(clientId.c_str(),
+                      MQTT_USER,
+                      MQTT_PASSWORD,
+                      TOPIC_STATUS,
+                      MQTT_QOS,
+                      true,        // willRetain
+                      willMsg);
+  }
+  if (ok) {
+    Serial.printf("[MQTT] Conectado a %s:%d; suscrito a %s\n",
+                  MQTT_HOST, MQTT_PORT, TOPIC_CMD);
+    mqtt.subscribe(TOPIC_CMD, MQTT_QOS);
+    const bool statusOk = publishStatus(STATE_IDLE);  // "online" retained
+    Serial.printf("[MQTT] Estado online %s en %s (retained)\n",
+                  statusOk ? "publicado" : "NO publicado", TOPIC_STATUS);
+  } else {
+    // Log throttled: el reintento ocurre cada MQTT_RECONNECT_INTERVAL_MS, pero
+    // no conviene inundar el monitor serie cuando el broker es inalcanzable.
+    if (millis() - lastFailLogMs >= MQTT_FAIL_LOG_INTERVAL_MS) {
+      lastFailLogMs = millis();
+      const int rc = mqtt.state();
+      Serial.printf("[MQTT] Falló conexión a %s:%d rc=%d (%s). "
+                    "Verifica host/puerto/credenciales (deben coincidir con la app).\n",
+                    MQTT_HOST, MQTT_PORT, rc, mqttStateName(rc));
+    }
   }
   return ok;
 }
@@ -127,14 +168,29 @@ void begin() {
   mqtt.setCallback(onMessage);
   mqtt.setKeepAlive(MQTT_KEEPALIVE_SEC);
   mqtt.setBufferSize(512);
+
+  Serial.printf("[MQTT] Broker configurado: %s:%d\n", MQTT_HOST, MQTT_PORT);
+  if (String(MQTT_HOST).indexOf("example.com") >= 0) {
+    warnedPlaceholderHost = true;
+    Serial.println("[MQTT] AVISO: MQTT_HOST parece un placeholder. "
+                   "Debe coincidir con el broker de la app (ej. broker.emqx.io:1883).");
+  }
 }
 
 void loop() {
-  if (!WifiHelper::isConnected()) return;
+  // Sin WiFi no se intenta conectar: el socket fallaría y bloquearía el loop.
+  if (!WifiHelper::isConnected()) {
+    if (mqtt.connected()) mqtt.disconnect();
+    return;
+  }
 
   if (!mqtt.connected()) {
-    if (millis() - lastReconnectMs >= RECONNECT_INTERVAL_MS) {
+    if (millis() - lastReconnectMs >= MQTT_RECONNECT_INTERVAL_MS) {
       lastReconnectMs = millis();
+      if (!warnedPlaceholderHost && String(MQTT_HOST).indexOf("example.com") >= 0) {
+        warnedPlaceholderHost = true;
+        Serial.println("[MQTT] AVISO: MQTT_HOST parece un placeholder.");
+      }
       reconnect();
     }
     return;

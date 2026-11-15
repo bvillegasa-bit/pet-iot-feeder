@@ -144,14 +144,16 @@ pio device monitor      # monitor serie (115200)
    ```
 
 2. Rellenar `secrets.h` con:
-   - `WIFI_SSID` / `WIFI_PASSWORD`
+   - `WIFI_SSID` / `WIFI_PASSWORD` (red **2.4 GHz**; el ESP32 no conecta a 5 GHz)
    - `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD`
+     (deben coincidir con la app: por defecto `broker.emqx.io:1883`, sin credenciales)
    - `FIREBASE_API_KEY`, `FIREBASE_DATABASE_URL`, `FIREBASE_USER_EMAIL`, `FIREBASE_USER_PASSWORD`
 
    > `secrets.h` está en `.gitignore`: **nunca** se sube al repositorio.
 
 3. Ajustar `config.h`:
-   - `DEVICE_ID` debe coincidir con el deviceId registrado en la app.
+   - `DEVICE_ID` es la fuente única de verdad y debe coincidir con el deviceId
+     registrado en la app (por defecto `pet-feeder-01`).
    - Constantes de calibración (ver punto 6).
 
 ---

@@ -29,6 +29,7 @@ static unsigned long lastTelemetryMs = 0;
 static unsigned long lastStatusMs = 0;
 static unsigned long lastFbReadMs = 0;
 static bool schedulesLoaded = false;
+static bool firebaseStarted = false;
 
 // Evento de dispensación manual pendiente de registrar/refrescar en RTDB.
 // Se difiere para NO ejecutar peticiones HTTPS bloqueantes dentro del callback
@@ -178,10 +179,14 @@ void setup() {
   MqttHelper::setCommandCallback(onMqttCommand);
   Scheduler::setDispatchCallback(onScheduleDispatch);
 
-  FirebaseHelper::begin();
+  // NOTA: FirebaseHelper::begin() NO se llama aquí. Puede bloquear solicitando
+  // el token/TLS y dejaría el arranque sin WiFi. Se inicia en loop() cuando
+  // WifiHelper confirma IP (ver más abajo).
 
   // Primera lectura de sensores para tener estado inicial.
   Sensors::read();
+
+  Serial.println("[Boot] Esperando WiFi para iniciar MQTT y Firebase...");
 }
 
 // ===========================================================================
@@ -191,8 +196,18 @@ void loop() {
   const unsigned long now = millis();
 
   // 1) Red y MQTT (reconexión gestionada internamente)
-  WifiHelper::loop();
+  WifiHelper::ensureConnected();
   MqttHelper::loop();
+
+  // 1b) Firebase se inicializa solo cuando hay WiFi confirmado. Así el
+  //     Firebase.begin() (token/TLS) no bloquea el arranque sin red.
+  if (!firebaseStarted && WifiHelper::isConnected()) {
+    Serial.printf("[Firebase] Iniciando cliente (WiFi OK, IP=%s)\n",
+                  WifiHelper::localIP().c_str());
+    FirebaseHelper::begin();
+    firebaseStarted = true;
+    Serial.println("[Firebase] begin() finalizado");
+  }
 
   // 2) Máquinas de estado de actuadores
   Actuators::loop();

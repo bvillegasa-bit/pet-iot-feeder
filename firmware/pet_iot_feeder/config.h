@@ -13,10 +13,16 @@
 
 // ---------------------------------------------------------------------------
 //  Identidad del dispositivo
-//  OJO: DEVICE_ID debe coincidir con el deviceId usado por la app Flutter para
-//       construir los tópicos y rutas RTDB.
+//  FUENTE ÚNICA DE VERDAD: DEVICE_ID se define aquí. Debe coincidir con el
+//  deviceId registrado en la app Flutter (defaultDeviceId = "pet-feeder-01")
+//  porque se usa para construir los tópicos MQTT y las rutas RTDB.
+//
+//  Si un secrets.h local antiguo redefine DEVICE_ID, debe usar EXACTAMENTE el
+//  mismo valor o eliminar esa línea para evitar divergencias entre archivos.
 // ---------------------------------------------------------------------------
-#define DEVICE_ID   "petfeeder01"
+#ifndef DEVICE_ID
+#define DEVICE_ID   "pet-feeder-01"
+#endif
 #define FW_VERSION  "v1.0.0"
 #define DEVICE_MODEL "pet-iot-feeder"
 
@@ -83,7 +89,10 @@
 #define TELEMETRY_INTERVAL_MS       5000UL   // publicación MQTT de telemetría
 #define STATUS_INTERVAL_MS          15000UL  // publicación MQTT de estado/heartbeat
 #define FIREBASE_READ_INTERVAL_MS   60000UL  // re-sincronizar horarios desde RTDB
-#define RECONNECT_INTERVAL_MS       5000UL   // reintento WiFi/MQTT
+#define RECONNECT_INTERVAL_MS       5000UL   // reintento MQTT/NTP
+#define WIFI_RETRY_INTERVAL_MS      15000UL  // reintento WiFi (no abortar asociación)
+#define MQTT_RECONNECT_INTERVAL_MS  10000UL  // reintento MQTT (evita bloqueos seguidos)
+#define MQTT_FAIL_LOG_INTERVAL_MS   30000UL  // throttle de logs de fallo MQTT
 #define SCHEDULER_CHECK_MS          30000UL  // revisión de horarios locales
 #define SERIAL_BAUD                 115200
 
