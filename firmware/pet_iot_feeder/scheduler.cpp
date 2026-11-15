@@ -40,8 +40,16 @@ int appDayOfWeek(int tmWday) {
 // Clave de idempotencia: "YYYY-MM-DD:<scheduleId>".
 String buildFiredKey(const struct tm& t, const String& scheduleId) {
   char buf[16];
-  snprintf(buf, sizeof(buf), "%04d-%02d-%02d",
-           t.tm_year + 1900, t.tm_mon + 1, t.tm_mday);
+  int year = t.tm_year + 1900;
+  int mon = t.tm_mon + 1;
+  int day = t.tm_mday;
+  if (year < 0) year = 0;
+  if (year > 9999) year = 9999;
+  if (mon < 1) mon = 1;
+  if (mon > 12) mon = 12;
+  if (day < 1) day = 1;
+  if (day > 31) day = 31;
+  snprintf(buf, sizeof(buf), "%04d-%02d-%02d", year, mon, day);
   return String(buf) + ":" + scheduleId;
 }
 

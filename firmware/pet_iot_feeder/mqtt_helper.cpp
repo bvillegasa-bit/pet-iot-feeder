@@ -28,17 +28,17 @@ bool warnedPlaceholderHost = false;
 
 const char* mqttStateName(int state) {
   switch (state) {
-    case MQTT_CONNECTED:            return "CONNECTED";
-    case MQTT_CONNECT_BAD_PROTOCOL: return "BAD_PROTOCOL";
-    case MQTT_CONNECT_BAD_CLIENT_ID:return "BAD_CLIENT_ID";
-    case MQTT_CONNECT_UNAVAILABLE:  return "UNAVAILABLE";
+    case MQTT_CONNECTED:               return "CONNECTED";
+    case MQTT_CONNECT_BAD_PROTOCOL:    return "BAD_PROTOCOL";
+    case MQTT_CONNECT_BAD_CLIENT_ID:   return "BAD_CLIENT_ID";
+    case MQTT_CONNECT_UNAVAILABLE:     return "UNAVAILABLE";
     case MQTT_CONNECT_BAD_CREDENTIALS: return "BAD_CREDENTIALS";
-    case MQTT_CONNECT_UNAUTHORIZED: return "UNAUTHORIZED";
-    case MQTT_CONNECT_FAILED:       return "CONNECT_FAILED";
-    case MQTT_CONNECT_TIMEOUT:      return "TIMEOUT";
-    case MQTT_CONNECTION_LOST:      return "CONNECTION_LOST";
-    case MQTT_DISCONNECTED:         return "DISCONNECTED";
-    default:                        return "UNKNOWN";
+    case MQTT_CONNECT_UNAUTHORIZED:    return "UNAUTHORIZED";
+    case MQTT_CONNECT_FAILED:          return "CONNECT_FAILED";
+    case MQTT_CONNECTION_TIMEOUT:      return "TIMEOUT";
+    case MQTT_CONNECTION_LOST:         return "CONNECTION_LOST";
+    case MQTT_DISCONNECTED:            return "DISCONNECTED";
+    default:                           return "UNKNOWN";
   }
 }
 
