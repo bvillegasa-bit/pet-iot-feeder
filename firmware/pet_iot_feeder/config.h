@@ -105,7 +105,7 @@
 #define TOPIC_STATUS    "petiot/v1/" DEVICE_ID "/status"     // ESP32 -> App (retained + LWT)
 
 #define MQTT_QOS        1
-#define MQTT_KEEPALIVE  20
+#define MQTT_KEEPALIVE_SEC 20
 
 // ---------------------------------------------------------------------------
 //  Contratos Firebase RTDB (docs/arquitectura.md §6.1)

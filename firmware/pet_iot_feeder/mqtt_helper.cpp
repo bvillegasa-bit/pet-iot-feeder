@@ -125,7 +125,7 @@ bool reconnect() {
 void begin() {
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   mqtt.setCallback(onMessage);
-  mqtt.setKeepAlive(MQTT_KEEPALIVE);
+  mqtt.setKeepAlive(MQTT_KEEPALIVE_SEC);
   mqtt.setBufferSize(512);
 }
 
