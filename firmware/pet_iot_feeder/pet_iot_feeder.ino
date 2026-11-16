@@ -29,7 +29,28 @@ static unsigned long lastTelemetryMs = 0;
 static unsigned long lastStatusMs = 0;
 static unsigned long lastFbReadMs = 0;
 static bool schedulesLoaded = false;
-static bool firebaseStarted = false;
+
+// --- Inicialización de Firebase en una tarea FreeRTOS dedicada --------------
+// El handshake TLS de Firebase (BearSSL, Firebase-ESP-Client 4.4.14) consume
+// mucha pila y desborda el loopTask incluso con 32 KB ("Stack canary watchpoint
+// triggered (loopTask)"). Por eso FirebaseHelper::begin() NO se llama desde
+// loop(): se ejecuta en una tarea propia con pila amplia y aislada.
+// Nota Arduino-ESP32: xTaskCreate* recibe la profundidad de pila en BYTES
+// (no en palabras), a diferencia del FreeRTOS "vanilla". 32768 = 32 KB.
+#define FIREBASE_INIT_TASK_STACK 32768  // bytes: handshake TLS
+#define FIREBASE_INIT_TASK_PRIO  1
+
+static volatile bool firebaseInitStarted = false;  // tarea ya lanzada (una vez)
+static volatile bool firebaseInitDone = false;     // begin() terminó
+
+static void firebaseInitTask(void* /*pvParameters*/) {
+  Serial.printf("[Firebase] Tarea de init iniciada (stack=%u bytes)\n",
+                (unsigned)FIREBASE_INIT_TASK_STACK);
+  FirebaseHelper::begin();
+  Serial.println("[Firebase] begin() finalizado");
+  firebaseInitDone = true;
+  vTaskDelete(NULL);
+}
 
 // Evento de dispensación manual pendiente de registrar/refrescar en RTDB.
 // Se difiere para NO ejecutar peticiones HTTPS bloqueantes dentro del callback
@@ -199,14 +220,20 @@ void loop() {
   WifiHelper::ensureConnected();
   MqttHelper::loop();
 
-  // 1b) Firebase se inicializa solo cuando hay WiFi confirmado. Así el
-  //     Firebase.begin() (token/TLS) no bloquea el arranque sin red.
-  if (!firebaseStarted && WifiHelper::isConnected()) {
+  // 1b) Firebase se inicializa solo cuando hay WiFi confirmado, en una tarea
+  //     dedicada (pila amplia) para no desbordar el loopTask durante el TLS.
+  //     Así el begin() tampoco bloquea el arranque sin red.
+  if (!firebaseInitStarted && WifiHelper::isConnected()) {
+    firebaseInitStarted = true;
     Serial.printf("[Firebase] Iniciando cliente (WiFi OK, IP=%s)\n",
                   WifiHelper::localIP().c_str());
-    FirebaseHelper::begin();
-    firebaseStarted = true;
-    Serial.println("[Firebase] begin() finalizado");
+    const BaseType_t created = xTaskCreatePinnedToCore(
+        firebaseInitTask, "fb_init", FIREBASE_INIT_TASK_STACK, nullptr,
+        FIREBASE_INIT_TASK_PRIO, nullptr, 1 /* APP_CPU */);
+    if (created != pdPASS) {
+      Serial.println("[Firebase] ERROR: no se pudo crear la tarea de init");
+      firebaseInitStarted = false;  // reintentar en el próximo ciclo
+    }
   }
 
   // 2) Máquinas de estado de actuadores

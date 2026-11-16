@@ -21,7 +21,9 @@ FirebaseData fbdo;
 FirebaseAuth auth;
 FirebaseConfig config;
 
-bool started = false;
+// 'started' se escribe desde la tarea de init (firebaseInitTask) y se lee desde
+// loop(); volatile evita que el compilador lo cachee entre núcleos.
+volatile bool started = false;
 
 // Motivo legible para diagnósticos cuando isReady() es false.
 const char* notReadyReason() {
@@ -114,6 +116,9 @@ bool parseSchedule(const String& id, const String& raw, Schedule& out) {
 
 }  // namespace
 
+// IMPORTANTE: llamar desde una tarea dedicada con pila amplia (ver
+// firebaseInitTask en pet_iot_feeder.ino). El handshake TLS consume mucha pila
+// y desborda el loopTask; no invocar este método directamente desde loop().
 void begin() {
   Serial.printf("[Firebase] Configurando cliente (DB=%s)...\n",
                 FIREBASE_DATABASE_URL);

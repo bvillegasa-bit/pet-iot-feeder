@@ -16,7 +16,9 @@
 
 namespace FirebaseHelper {
 
-// Inicializa la configuración y el cliente Firebase (no bloqueante).
+// Inicializa la configuración y el cliente Firebase.
+// Bloquea durante el handshake TLS (BearSSL): ejecutar desde una tarea
+// dedicada con pila amplia, NO desde loopTask (ver pet_iot_feeder.ino).
 void begin();
 
 // Tareas periódicas del cliente Firebase. Llamar en cada loop().
