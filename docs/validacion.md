@@ -180,8 +180,11 @@ disponibles) en verde; UI con selector de mes y chips de tipo.
 - [ ] **Firebase real**: `flutterfire configure`, desplegar Functions y Rules.
 - [ ] **SMTP real** para el envío de correos (Gmail App Password o SendGrid).
 - [ ] **Broker MQTT** (EMQX Cloud / HiveMQ) + credenciales.
-- [ ] **Hardware ESP32**: compilar (`pio run`), calibrar HX711/bomba/servo y
-      medir ECHO (~3.3 V con divisor 1 kΩ/2 kΩ).
+- [ ] **Hardware ESP32**: compilar (`pio run -t clean && pio run -j 1`),
+      calibrar HX711/bomba/servo y medir ECHO (~3.3 V con divisor 1 kΩ/2 kΩ).
+- [ ] **Auditoría física según el manual**: rieles sin cortocircuito, HX711 a
+      `3V3`, divisor antes del `GPIO 19`, diodo 1N4007 con cátodo hacia `V+` y
+      sonda AJ-SR04M vertical fuera del agua (lecturas estables ~20 cm).
 - [ ] Pruebas CP-01, CP-02, CP-03 y CP-05 sobre el sistema físico/desplegado.
 - [ ] Medir latencia de alerta, entrega de push/email y comportamiento del LWT
       con cortes reales.

@@ -1,5 +1,7 @@
 # Guía para Conectar los Dispositivos IoT - Pet IoT Feeder
 
+> **Fuente de hardware:** [`Manual_Tecnico_Ensamblaje_ESP32.md`](./Manual_Tecnico_Ensamblaje_ESP32.md), transcripción del manual técnico del prototipo. Esta guía aplica esos valores al firmware del repo.
+
 ## 1. Objetivo
 
 Esta guía te ayudará a conectar, configurar y probar el dispensador IoT Pet Feeder con el ESP32, sensores, actuadores y vincularlo con la app Flutter.
@@ -8,83 +10,105 @@ Esta guía te ayudará a conectar, configurar y probar el dispensador IoT Pet Fe
 
 | Componente | Cantidad | Notas |
 |---|---|---|
-| ESP32 DevKit V1 | 1 | Placa principal |
-| Celda de carga 5kg + módulo HX711 | 1 | Para medir peso de comida |
-| Sensor ultrasónico JSN-SR04T | 1 | Para medir nivel de agua (impermeable) |
-| Servomotor MG996R | 1 | Para abrir compuerta de comida |
-| Módulo MOSFET IRF520 / Relé | 1 | Para controlar bomba de agua |
-| Diodo 1N4007 | 1 | Protección de la bomba |
-| Fuente 5V 3A | 1 | Alimentación adecuada |
-| Protoboard / PCB | 1 | Para conexiones |
-| Cables jumper macho-macho/hembra-macho | Varios | Conexiones |
-| Resistencias 1kΩ y 2kΩ | 1 par | Divisor de voltaje para JSN-SR04T (5V -> 3.3V) |
-| Tubería + bomba peristáltica/mini bomba 12V | 1 | Para dispensar agua |
+| ESP32 DOIT DevKit V1 de 30 pines | 1 | Placa principal (USB para programar; `VIN` sin conectar durante la programación) |
+| Protoboard de 830 puntos | 1 | Riel derecho rojo = `+5 V`, riel derecho azul = `GND` |
+| Fuente regulada externa de 5 V DC + DC Jack hembra | 1 | Con interruptor basculante de 2 terminales en la rama positiva |
+| Celda de carga 5 kg + módulo HX711 | 1 | `VCC` del HX711 a `3V3` del ESP32 (nunca a 5 V) |
+| Sensor ultrasónico AJ-SR04M | 1 | Placa de 4 pines (`5V`, `TRIG`, `ECHO`, `GND`) + sonda cableada, a prueba de agua |
+| Micro servomotor SG90 (azul) | 1 | Rojo = 5 V, marrón = GND, naranja = señal |
+| Módulo MOSFET IRF520 (placa roja) | 1 | Referencia del manual; ver aviso sobre caudal/3.3 V más abajo |
+| Bomba de agua DC sumergible + manguera | 1 | Solo la bomba y la manguera contactan el agua |
+| Diodo 1N4007 | 1 | Protección inductiva en paralelo con la bomba |
+| Resistencias 1 kΩ y 2 kΩ | 1 par | Divisor del `ECHO` (5 V → 3.3 V) |
+| Cables jumper Dupont | Varios | Macho-macho, hembra-macho y hembra-hembra |
+
+> **Aviso IRF520 (importante):** el manual documenta el módulo IRF520 en `GPIO 23`, pero advierte que su compuerta necesita `VGS > 3.3 V` para saturarse. Por eso el caudal puede ser menor al esperado. **Nunca aplicar 5 V al `GPIO 23`**: dañaría el ESP32. Para control automático definitivo, sustituir el módulo por un **driver MOSFET compatible con lógica de 3.3 V**. No cambiar el pin: el firmware ya usa `GPIO 23` (`PIN_PUMP` en `config.h`).
 
 ## 3. Pinout Oficial
 
-El firmware usa este pinout exacto. **Respétalo tal como está**.
+El firmware usa este pinout exacto (**fuente única:** `firmware/pet_iot_feeder/config.h`). **Respétalo tal como está.**
 
 | Componente | Pin ESP32 | Notas |
 |---|---|---|
-| **Servo MG996R** | GPIO18 | Señal PWM |
-| **Bomba (MOSFET IRF520)** | GPIO19 | Control vía MOSFET |
-| **HX711 DT** | GPIO25 | Data |
-| **HX711 SCK** | GPIO26 | Clock |
-| **JSN-SR04T TRIG** | GPIO27 | Trigger |
-| **JSN-SR04T ECHO** | GPIO14 | Echo (con divisor 1k/2k) |
+| **Servo SG90 (señal naranja)** | `GPIO 18` | PWM 50 Hz; rojo a `+5 V`, marrón a `GND` común |
+| **HX711 DT** | `GPIO 32` | Datos de peso |
+| **HX711 SCK** | `GPIO 33` | Reloj |
+| **AJ-SR04M TRIG** | `GPIO 05` | Señal directa de 3.3 V, sin divisor |
+| **AJ-SR04M ECHO** | `GPIO 19` | **Divisor 1 kΩ / 2 kΩ obligatorio** (5 V → ~3.3 V) |
+| **Bomba / MOSFET `SIG`** | `GPIO 23` | Reservado para driver MOSFET 3.3 V (ver aviso) |
 
-> **Importante:** El JSN-SR04T funciona a 5V, pero el ECHO debe ir a 3.3V del ESP32. Usa un divisor de voltaje con 1kΩ y 2kΩ.
+**Buses de alimentación:**
+
+- **Riel rojo `+5 V`:** salida del interruptor, cable rojo del SG90, pin `5V` del AJ-SR04M, `VCC` y `VIN` del IRF520.
+- **Riel azul `GND`:** negativo del DC Jack, un `GND` del ESP32, cable marrón del SG90, `GND` del HX711, `GND` del AJ-SR04M, ambos `GND` del IRF520 y el extremo libre de la resistencia de 2 kΩ.
+- **`3V3` del ESP32:** **exclusivamente** `VCC` del HX711.
+- **`VIN` del ESP32:** sin conexión mientras se programe por USB.
 
 ## 4. Diagrama de Conexiones
 
-### 4.1 HX711 (Balanza)
+### 4.1 HX711 (balanza)
 
 ```
-HX711 VCC -> 5V
-HX711 GND -> GND
-HX711 DT  -> GPIO25
-HX711 SCK -> GPIO26
+HX711 VCC -> 3V3 del ESP32   (NUNCA al riel de 5 V)
+HX711 GND -> riel azul (GND común)
+HX711 DT  -> GPIO 32
+HX711 SCK -> GPIO 33
+
+Celda de carga -> HX711:
+  Rojo -> E+   Negro -> E-   Verde -> A+   Blanco -> A-
 ```
 
-### 4.2 JSN-SR04T (Nivel de Agua)
+### 4.2 AJ-SR04M (nivel de agua)
 
 ```
-JSN-SR04T VCC  -> 5V
-JSN-SR04T GND  -> GND
-JSN-SR04T TRIG -> GPIO27
-JSN-SR04T ECHO -> GPIO14 (a través de divisor 1k/2k hacia 3.3V)
+AJ-SR04M 5V  -> riel rojo (+5 V)
+AJ-SR04M GND -> riel azul (GND)
+AJ-SR04M TRIG -> GPIO 05
+AJ-SR04M ECHO -> resistencia 1 kOhm -> nodo -> GPIO 19
+                                        |
+                                  resistencia 2 kOhm
+                                        |
+                                      GND
 ```
 
-**Divisor para ECHO:**
-- ECHO (5V) -> Resistencia 1kΩ -> GPIO14 (3.3V)
-- GPIO14 -> Resistencia 2kΩ -> GND
+La sonda debe ir **fuera del agua**, apuntando verticalmente a la superficie y sin inclinación hacia las paredes. Respetar la zona muerta; el manual reporta lecturas estables alrededor de **20 cm**.
 
-### 4.3 Servo MG996R
+### 4.3 Servo SG90
 
 ```
-Servo VCC (Rojo) -> 5V (fuente externa)
-Servo GND (Marrón/Negro) -> GND común
-Servo SIG (Amarillo/Naranja) -> GPIO18
+Servo rojo    -> riel rojo (+5 V, fuente externa)
+Servo marrón  -> riel azul (GND común)
+Servo naranja -> GPIO 18
 ```
-
-> Usa una fuente externa para el servo. El ESP32 no puede alimentar el MG996R directamente.
 
 ### 4.4 Bomba con MOSFET IRF520
 
 ```
-IRF520 VCC -> 12V/5V según bomba
-IRF520 GND -> GND común
-IRF520 SIG -> GPIO19
-Diodo 1N4007 en paralelo con la bomba (cátodo al +, ánodo al -)
+IRF520 SIG (pin pequeño)       -> GPIO 23
+IRF520 VCC (pin pequeño)       -> riel rojo (+5 V)
+IRF520 GND (pin pequeño)       -> riel azul (GND)
+IRF520 VIN (bornera azul)      -> riel rojo (+5 V)
+IRF520 GND (bornera azul)      -> riel azul (GND)
+
+Bornera de salida:
+  V+ -> cable rojo (+) de la bomba + cátodo del 1N4007 (franja plateada)
+  V- -> cable negro (-) de la bomba + ánodo del 1N4007 (sin franja)
 ```
 
-**Importante:** Todos los componentes deben compartir el mismo GND.
+> El diodo **no** debe colocarse entre `VIN` y `GND`. Verificar polaridad de la bomba y del diodo antes de energizar.
+
+### 4.5 DC Jack e interruptor general
+
+1. Conectar el terminal `-` del DC Jack al riel azul (`GND`).
+2. Soldar dos cables al interruptor basculante de 2 terminales (sin polaridad).
+3. Unir el terminal `+` del DC Jack con el cable A de entrada del interruptor.
+4. Llevar el cable B de salida del interruptor al riel rojo (`+5 V`).
+
+Si los rieles de la protoboard están partidos en el centro, puentear ambas mitades con un jumper corto.
 
 ## 5. Configurar el Firmware
 
 ### 5.1 Crear archivo `secrets.h`
-
-Abre una terminal en la carpeta del firmware:
 
 ```powershell
 cd C:\dev\pet-iot-feeder\firmware
@@ -95,179 +119,157 @@ notepad pet_iot_feeder\secrets.h
 ### 5.2 Rellenar credenciales WiFi
 
 ```cpp
-// ------------------------------ WiFi ------------------------------------------
 #define WIFI_SSID     "TU_RED_WIFI"
 #define WIFI_PASSWORD "TU_CONTRASEÑA_WIFI"
 ```
 
+Usar una red **2.4 GHz**.
+
 ### 5.3 Rellenar credenciales MQTT
 
-Si vas a usar un broker MQTT propio o público:
-
 ```cpp
-// ------------------------------ MQTT ------------------------------------------
-#define MQTT_HOST     "broker.emqx.io"  // debe coincidir con la app (app_config.dart)
+#define MQTT_HOST     "broker.emqx.io"  // debe coincidir con la app
 #define MQTT_PORT     1883
-#define MQTT_USER     ""               // dejar vacío si no requiere
-#define MQTT_PASSWORD ""               // dejar vacío si no requiere
+#define MQTT_USER     ""               // vacío si no requiere
+#define MQTT_PASSWORD ""               // vacío si no requiere
 // DEVICE_ID se define en config.h ("pet-feeder-01"), NO en secrets.h.
-// Debe coincidir con el deviceId registrado en la app.
 ```
 
 ### 5.4 Rellenar credenciales Firebase
 
-Necesitarás los datos que obtuviste de Firebase:
-
 ```cpp
-// ------------------------------ Firebase RTDB --------------------------------
 #define FIREBASE_API_KEY        "AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
 #define FIREBASE_DATABASE_URL   "https://pet-iot-43fa6-default-rtdb.firebaseio.com"
-
-// Usuario de servicio creado en Firebase Auth
 #define FIREBASE_USER_EMAIL     "device@pet-iot-43fa6.com"
 #define FIREBASE_USER_PASSWORD  "TU_CONTRASEÑA_DEL_DISPOSITIVO"
 ```
 
+Guarda el archivo. **`secrets.h` NUNCA debe subirse a Git** (ya está en `.gitignore`). No lo modifiques desde esta guía salvo para completar tus credenciales locales.
+
 ### 5.5 Configurar alertas por correo (Google Apps Script)
 
 ```cpp
-// ------------------------------ Alertas por correo ----------------------------
 #define ALERT_EMAIL_URL "https://script.google.com/macros/s/TU_URL_APPS_SCRIPT/exec"
 #define ALERT_EMAIL_KEY "PETIOT_ALERTA_2025"
 #define ALERT_TO_EMAIL  "correo_destino@gmail.com"
 #define ALERT_ENABLED   1
 ```
 
-Guarda el archivo. **`secrets.h` NUNCA debe subirse a Git** (ya está en `.gitignore`).
-
 ## 6. Calibración
 
-### 6.1 Calibración HX711 (Celda de carga)
+El manual técnico **no da valores numéricos de calibración** para el factor HX711, ángulos/tiempos del servo ni caudal de la bomba. Los valores actuales de `config.h` son puntos de partida y deben ajustarse con el hardware real.
 
-1. Abre `Serial Monitor` desde PlatformIO
-2. Sube el firmware sin peso sobre la balanza
-3. Anota el valor que aparece (offset)
-4. Coloca un peso conocido (ej. 100g) y anota la lectura
-5. Calcula el `CALIBRATION_FACTOR` en `config.h` o ajusta directamente
+### 6.1 Calibración HX711 (celda de carga)
 
-En `pet_iot_feeder.ino` / `hx711_helper.cpp` encontrarás:
+1. Abrir el monitor serie (115200 baudios) y subir el firmware sin peso sobre la balanza; el firmware tara automáticamente (`HX711_TARE_ON_BOOT`).
+2. Colocar un peso conocido (p. ej. 1000 g) y anotar la lectura.
+3. Ajustar `HX711_CALIBRATION_FACTOR` en `firmware/pet_iot_feeder/config.h` hasta que el monitor muestre el peso correcto. Referencia: `factor = lectura_cruda / peso_conocido`.
+4. Ajustar `FOOD_TANK_CAPACITY_G` según el depósito real.
 
-```cpp
-#define CALIBRATION_FACTOR  2280.0  // Ajustar según tu balanza
-```
+### 6.2 Calibración del sensor ultrasónico (agua)
 
-Prueba con diferentes pesos hasta obtener valores cercanos a la realidad.
+1. Fijar la sonda vertical, fuera del agua, evitando paredes.
+2. Verificar en monitor serie la distancia en cm (`waterDist_cm`). El manual reporta estabilidad alrededor de 20 cm.
+3. Medir la distancia con el depósito **lleno** y ajustar `WATER_MIN_DIST_CM`.
+4. Medir la distancia con el depósito **vacío** y ajustar `WATER_EMPTY_DIST_CM` (valor actual 20 cm = 200 mm).
+5. Comprobar que `waterLevel` va de 0 % a 100 %.
 
-### 6.2 Calibración bomba de agua (ml/segundo)
+### 6.3 Calibración de actuadores
 
-1. Coloca un recipiente graduado bajo la salida de la bomba
-2. Activa la bomba por 5 segundos manualmente desde la app o desde código
-3. Mide los ml que salieron
-4. Calcula: `ml_por_segundo = ml_obtenidos / 5`
+- **Servo SG90:** ajustar `SERVO_ANGLE_CLOSED`, `SERVO_ANGLE_OPEN`, `SERVO_OPEN_MS` y, si hace falta, `SERVO_MIN_PULSE_US` / `SERVO_MAX_PULSE_US` en `config.h` hasta que la compuerta abra lo justo y cierre correctamente.
+- **Bomba:** medir ml entregados en un tiempo conocido y ajustar `PUMP_ML_PER_SECOND` (valor inicial 30 ml/s) y `PUMP_ML_PER_PORTION` (50 ml). Si el caudal es bajo con el IRF520, no subir `GPIO 23` a 5 V: reemplazar el módulo por uno compatible con 3.3 V.
 
-Actualiza en `config.h`:
+## 7. Ensamblaje y Prueba Escalonada (según manual)
 
-```cpp
-#define PUMP_ML_PER_SECOND 30.0  // Ajustar según tu bomba
-```
+### 7.1 Auditoría antes de energizar
 
-### 6.3 Calibración servo (compuerta)
+- [ ] Rieles rojo y azul sin cortocircuito entre sí.
+- [ ] Riel rojo: solo salida del interruptor, rojo del SG90, `5V` del AJ-SR04M, `VCC`/`VIN` del IRF520.
+- [ ] Riel azul: negativo del DC Jack, `GND` del ESP32, marrón del SG90, `GND` del HX711, `GND` del AJ-SR04M, ambos `GND` del IRF520 y pata libre de la 2 kΩ.
+- [ ] HX711 alimentado desde `3V3`, no desde 5 V.
+- [ ] `ECHO` pasa por el divisor 1 kΩ / 2 kΩ antes del `GPIO 19`.
+- [ ] Bomba: rojo en `V+`, negro en `V-`, franja del 1N4007 hacia `V+`.
 
-El ángulo de apertura/cierre puede variar según tu montaje. Ajusta `SERVO_OPEN_ANGLE` y `SERVO_CLOSE_ANGLE` en `config.h` hasta que la compuerta abra lo justo para dispensar y cierre correctamente.
+### 7.2 Secuencia de encendido
 
-## 7. Compilar y Flashear
+1. Conectar el **USB** al ESP32.
+2. Conectar la **fuente externa de 5 V** al DC Jack.
+3. Accionar el **interruptor** a `I`.
 
-### Desde VS Code + PlatformIO (Recomendado)
+Validar en este orden: comunicación del ESP32 → barrido del servo SG90 → tara y lectura del HX711 → distancia del AJ-SR04M → accionamiento de la bomba.
 
-1. Abre VS Code
-2. `Archivo > Abrir carpeta` → `C:\dev\pet-iot-feeder\firmware`
-3. Espera a que PlatformIO cargue
-4. Conecta el ESP32 por USB
-5. Pulsa `Build` (✓) para compilar
-6. Pulsa `Upload` (→) para flashear
-7. Pulsa `Serial Monitor` (🔌) para ver logs
+> Todo el cableado se hace con USB y fuente de 5 V **desconectados**. Solo la bomba y su manguera deben tocar el agua.
 
-### Desde Terminal con PlatformIO CLI
+## 8. Compilar y Flashear
+
+### Desde VS Code + PlatformIO (recomendado)
+
+1. Abrir la carpeta `C:\dev\pet-iot-feeder\firmware`.
+2. Conectar el ESP32 por USB.
+3. Usar los botones `Build` (✓), `Upload` (→) y `Serial Monitor`.
+
+### Desde terminal
 
 ```powershell
 cd C:\dev\pet-iot-feeder\firmware
-pio run
-pio run --target upload
+pio run -t clean
+pio run -j 1
+pio run -t upload
 pio device monitor
 ```
 
-## 8. Vincular el Dispositivo con la App
+## 9. Vincular el Dispositivo con la App
 
-### 8.1 Desde la app Flutter
+1. Abrir la app (login con tu cuenta Firebase).
+2. Ir a `Configuración` o `Dispositivos` → `Vincular dispositivo`.
+3. Ingresar el `DEVICE_ID` definido en `config.h` (por defecto `pet-feeder-01`).
+4. Confirmar la vinculación.
 
-1. Abre la app (login con tu cuenta Firebase)
-2. Ve a `Configuración` o `Dispositivos`
-3. Pulsa `Vincular dispositivo`
-4. Ingresa el `DEVICE_ID` que pusiste en `secrets.h` (ej. `pet-feeder-01`)
-5. Confirma la vinculación
+En Firebase RTDB debe existir el vínculo `/users/{uid}/devices/pet-feeder-01` además de `/devices/pet-feeder-01/...`, porque las reglas lo exigen.
 
-### 8.2 Verificar en Firebase
+## 10. Probar Alertas por Correo
 
-Ve a [console.firebase.google.com/project/pet-iot-43fa6/database/data](https://console.firebase.google.com/project/pet-iot-43fa6/database/data)
+1. Bajar artificialmente el nivel de comida o agua (o esperar a que esté por debajo del umbral).
+2. El ESP32 detectará el nivel bajo.
+3. Deberías recibir un correo en `ALERT_TO_EMAIL`.
+4. En la app: **Dashboard > Campanita (Avisos)**.
 
-Deberías ver la ruta:
+Los correos también se guardan en RTDB en `/devices/{deviceId}/alerts/{alertId}`.
 
-```text
-/devices/pet-feeder-01/state
-```
-
-Con datos como:
-- `foodLevelPercent`
-- `waterLevelPercent`
-- `status`
-- `lastSeen`
-
-## 9. Probar Alertas por Correo
-
-1. Baja artificialmente el nivel de comida o agua (o espera a que esté por debajo del umbral)
-2. El ESP32 detectará el nivel bajo
-3. **Deberías recibir un correo** en `ALERT_TO_EMAIL`
-4. En la app, abre el **Dashboard > Campanita (Avisos)** y verás la alerta con fecha/hora
-
-Los correos también se guardan en RTDB en:
-
-```text
-/devices/{deviceId}/alerts/{alertId}
-```
-
-## 10. Solución de Problemas
+## 11. Solución de Problemas
 
 | Problema | Causa | Solución |
 |---|---|---|
-| **No conecta WiFi** | SSID/contraseña incorrectos | Verifica `secrets.h`. Usa red 2.4GHz (ESP32 no soporta 5GHz bien) |
-| **No conecta a Firebase** | API Key/URL incorrectos o usuario no creado | Verifica `FIREBASE_API_KEY`, `FIREBASE_DATABASE_URL` y el usuario en Firebase Auth |
-| **No conecta MQTT** | Broker caído o puerto incorrecto | Prueba con `broker.emqx.io:1883`. Revisa logs en Serial Monitor |
-| **Lectura errática HX711** | Cables sueltos o interferencia | Revisa conexiones DT/SCK. Calibra nuevamente |
-| **JSN-SR04T da 0 o valores raros** | Divisor mal hecho o sin agua cerca | Verifica divisor 1k/2k. Mide a distancia correcta (20-400cm) |
-| **Servo tiembla** | Fuente insuficiente | Usa fuente externa 5V 3A para el servo |
-| **Bomba no enciende** | MOSFET mal conectado o diodo faltante | Revisa GPIO19, GND común y añade 1N4007 |
-| **Correo no llega** | URL de Apps Script mal o clave incorrecta | Prueba la URL con PowerShell. Revisa carpeta Spam |
-| **Aparece en modo demo en app** | Firebase no inicializado | Ejecuta `flutterfire configure` y usa `DefaultFirebaseOptions` (ya hecho) |
+| No conecta WiFi | SSID/contraseña incorrectos o red 5 GHz | Verificar `secrets.h`; usar red 2.4 GHz |
+| No conecta a Firebase | API Key/URL incorrectas o vínculo UID ausente | Verificar `FIREBASE_*` y `/users/{uid}/devices/{deviceId}` |
+| No conecta MQTT | Broker caído o puerto incorrecto | Probar `broker.emqx.io:1883`; revisar Serial Monitor |
+| Lectura errática HX711 | Cables sueltos o `VCC` mal alimentado | Revisar DT/SCK (`GPIO 32/33`) y que `VCC` esté en `3V3` |
+| AJ-SR04M da 0 o valores raros | Divisor mal hecho, sonda inclinada o zona muerta | Verificar divisor 1 kΩ/2 kΩ → `GPIO 19`, sonda vertical y ~20 cm |
+| Servo tiembla | Fuente insuficiente | Usar fuente externa 5 V con GND común |
+| Bomba con poco caudal | IRF520 no satura con 3.3 V | No poner 5 V en `GPIO 23`; reemplazar por driver MOSFET 3.3 V |
+| Bomba no enciende | MOSFET mal conectado, diodo o polaridad | Revisar `GPIO 23`, GND común, 1N4007 y `V+`/`V-` |
+| Correo no llega | URL de Apps Script o clave incorrecta | Probar la URL; revisar Spam |
+| App en modo demo | Firebase no inicializado | Ejecutar `flutterfire configure` (ver `docs/setup-firebase.md`) |
 
-## 11. Checklist Final
+## 12. Checklist Final
 
-- [ ] Todas las conexiones con pinout correcto
-- [ ] `secrets.h` completo con todas las credenciales
+- [ ] Pinout del manual aplicado (`18`, `32`, `33`, `05`, `19`, `23`)
+- [ ] HX711 `VCC` en `3V3`; riel rojo solo para 5 V
+- [ ] Divisor 1 kΩ/2 kΩ instalado antes del `GPIO 19`
+- [ ] GND común y rieles sin cortocircuito
+- [ ] Diodo 1N4007 con franja hacia `V+`
+- [ ] `secrets.h` completo y **no versionado**
 - [ ] Firmware compilado y flasheado sin errores
-- [ ] Conexión WiFi + MQTT + Firebase exitosa (logs en Serial)
-- [ ] Dispositivo vinculado desde la app
+- [ ] WiFi + MQTT + Firebase conectados (logs Serial)
+- [ ] Dispositivo vinculado desde la app, con `/users/{uid}/devices/{deviceId}`
 - [ ] Datos visibles en Dashboard (niveles, estado)
-- [ ] Dispensación manual funciona
-- [ ] Horarios sincronizados
-- [ ] Alerta por correo llega correctamente
-- [ ] Avisos aparecen en la app
-- [ ] Calibración HX711 y bomba ajustada
+- [ ] Dispensación manual y horarios funcionando
+- [ ] Alertas por correo y avisos en la app
+- [ ] Calibración HX711, ultrasónico, servo y bomba ajustada
 
 ## Notas Finales
 
-- **ID único por dispositivo:** Usa un `DEVICE_ID` distinto si tienes varios dispensadores
-- **Modo offline:** Los horarios se ejecutan localmente en el ESP32 gracias a NTP, aunque pierda conexión momentánea
-- **Seguridad:** Nunca compartas tu `secrets.h`, `google-services.json` o credenciales SMTP
-- **Sin Blaze:** Todo lo anterior funciona con el plan **Spark** (gratis)
-
-**Listo. Con esta guía puedes conectar todo paso a paso sin problema.**
+- **ID único por dispositivo:** `DEVICE_ID` se define en `config.h`; si tienes varios dispensadores, usa valores distintos también en la app y RTDB.
+- **Modo offline:** los horarios se ejecutan localmente en el ESP32 gracias a NTP.
+- **Seguridad:** nunca compartas `secrets.h`, `google-services.json` ni credenciales SMTP.
+- **Sin Blaze:** alertas por Google Apps Script (plan Spark).

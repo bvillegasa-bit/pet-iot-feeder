@@ -16,7 +16,7 @@ graph TD
   D -->|Push| A
   D -->|Email| E[Usuario]
   C -->|Pub/Sub| F[ESP32 DevKit V1\nFirmware Arduino]
-  F -->|Lee sensores| G[Sensores/Actuadores\nHX711 + JSN-SR04T + Servo + Bomba]
+  F -->|Lee sensores| G[Sensores/Actuadores\nHX711 + AJ-SR04M + Servo + Bomba]
   F -->|Escribe/Lee estado| B[Firebase RTDB\nvia Firebase-ESP-Client]
   F -->|Pub/Sub| C
 ```
@@ -71,7 +71,7 @@ sequenceDiagram
   participant FCM as Firebase Cloud Messaging
   participant App as App Móvil
   participant Mail as Servicio Email
-  ESP->>ESP: Mide niveles (HX711 / JSN-SR04T)
+  ESP->>ESP: Mide niveles (HX711 / AJ-SR04M)
   ESP->>RTDB: Actualiza /devices/{deviceId}/state/foodLevel|waterLevel
   RTDB->>CF: Trigger por cambio de valor
   CF->>CF: Evalúa umbrales configurados
@@ -170,20 +170,23 @@ Se prioriza **Firebase Realtime Database (RTDB)** sobre Firestore por **compatib
 
 ## 7. Pinout ESP32 DevKit V1 (30 pines)
 
-Conexiones definidas conforme a hardware exacto. **Usar alimentación 5V externa** para servo/bomba. **Common GND** entre ESP32, fuente 5V, protoboard.
+Conexiones verificadas contra `firmware/pet_iot_feeder/config.h` y el [`Manual_Tecnico_Ensamblaje_ESP32.md`](./Manual_Tecnico_Ensamblaje_ESP32.md). **Usar alimentación 5 V externa** para servo/bomba. **GND común** entre ESP32, fuente 5 V, protoboard. El pin `VIN` del ESP32 queda sin conectar mientras se programa por USB.
 
 | Componente | Pin ESP32 | Notas |
 |---|---|---|
-| **Servo MG996R** | GPIO 18 | PWM LEDC 50Hz. Alimentación 5V externa (NO alimentar desde 3.3V). |
-| **MOSFET IRF520 (Bomba sumergible 5V 120L/h)** | GPIO 19 | Control digital (LOW/HIGH). Diodo **1N4007** en paralelo con bomba (protección flyback). |
-| **HX711 - DT (Data)** | GPIO 25 | Entrada digital |
-| **HX711 - SCK (Clock)** | GPIO 26 | Salida digital |
-| **JSN-SR04T V3.0 - TRIG** | GPIO 27 | Trigger ultrasónico |
-| **JSN-SR04T V3.0 - ECHO** | GPIO 14 | Echo ultrasónico. **Divisor resistivo 1kΩ/2kΩ** para bajar 5V→3.3V (nivel seguro). |
-| **Fuente 5V DC 3A** | IN | Alimenta servo + bomba. **Interruptor KCD1-101** en línea de alimentación. |
-| **GND Común** | GND | Unificar tierra ESP32 ↔ 5V ↔ MOSFET ↔ HX711 ↔ JSN-SR04T |
+| **Servo SG90 (señal naranja)** | GPIO 18 | PWM LEDC 50 Hz. Rojo a 5 V externo, marrón a GND; NO alimentar desde 3.3 V. |
+| **HX711 - DT (Data)** | GPIO 32 | Entrada digital |
+| **HX711 - SCK (Clock)** | GPIO 33 | Salida digital |
+| **HX711 - VCC** | 3V3 del ESP32 | Alimentación **exclusiva** desde 3.3 V; nunca desde el riel de 5 V. |
+| **AJ-SR04M - TRIG** | GPIO 05 | Trigger ultrasónico (señal directa de 3.3 V) |
+| **AJ-SR04M - ECHO** | GPIO 19 | Echo ultrasónico. **Divisor resistivo 1 kΩ/2 kΩ** para bajar 5 V → 3.3 V. |
+| **Bomba / driver MOSFET - SIG** | GPIO 23 | Reservado para driver compatible con lógica 3.3 V. Diodo **1N4007** en paralelo con la bomba. |
+| **Fuente 5 V DC** | IN | Alimenta servo + bomba mediante interruptor basculante de 2 terminales. |
+| **GND Común** | GND | Unificar tierra ESP32 ↔ 5 V ↔ MOSFET ↔ HX711 ↔ AJ-SR04M |
 
-**Recomendaciones:** Verificar tensión ECHO con divisor, colocar 1N4007 correctamente (ánodo/cátodo) entre bornes bomba o según MOSFET, y asegurar capacidad suficiente de fuente 5V (servo MG996R + bomba pueden demandar picos).
+> **Aviso IRF520:** el manual documenta ese módulo en `GPIO 23` pero advierte que su compuerta requiere `VGS > 3.3 V` para saturarse; el caudal puede ser menor. **Nunca aplicar 5 V al GPIO 23**; sustituir el módulo por un controlador MOSFET compatible con 3.3 V si se requiere más potencia.
+
+**Recomendaciones:** verificar el nodo del divisor en `GPIO 19` (~3.3 V), colocar el 1N4007 con cátodo (franja) hacia `V+` de la bomba, mantener la sonda del AJ-SR04M fuera del agua y apuntando verticalmente (lecturas estables alrededor de 20 cm), y asegurar capacidad suficiente de la fuente 5 V.
 
 ## 8. Firmware ESP32
 
@@ -195,7 +198,7 @@ Conexiones definidas conforme a hardware exacto. **Usar alimentación 5V externa
 | **WiFi.h / WiFiClientSecure** | Conexión Wi-Fi |
 | **PubSubClient** | Cliente MQTT |
 | **Firebase-ESP-Client (mobizt)** | Integración Firebase RTDB/REST con ESP32 |
-| **ESP32Servo** | Control servo MG996R con LEDC |
+| **ESP32Servo** | Control servo SG90 con LEDC |
 | **HX711** | Lectura celda de carga |
 | **time.h / configTime** | Sincronización NTP para ejecución local de horarios |
 | **Preferences** | Almacenamiento local de configuración/últimos horarios (respaldo offline) |

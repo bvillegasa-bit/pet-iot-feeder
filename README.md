@@ -26,7 +26,7 @@ Los dueños de mascotas, al salir de casa por trabajo, estudios o viajes, enfren
 Se propone el desarrollo de un dispensador inteligente IoT que permite:
 
 - **Programar horarios de alimentación** que se ejecutan localmente en el ESP32 (garantizando su funcionamiento incluso sin conexión a internet).
-- **Dispensar comida y agua de forma controlada y segura** mediante servo MG996R y bomba sumergible.
+- **Dispensar comida y agua de forma controlada y segura** mediante servo SG90 y bomba sumergible.
 - **Monitorear en tiempo real** los niveles de comida y agua a través de una aplicación móvil Android desarrollada en Flutter.
 - **Alertar oportunamente** al usuario cuando los niveles estén bajos mediante notificaciones push (FCM) y correo electrónico.
 - **Control manual remoto** desde la aplicación móvil.
@@ -40,7 +40,7 @@ Diseñar y desarrollar un sistema IoT para la alimentación y hidratación autom
 
 ### Objetivos Específicos
 
-1. Diseñar la arquitectura hardware y electrónica del dispensador utilizando ESP32, servo MG996R, celda de carga HX711, sensor JSN-SR04T y bomba sumergible 5V.
+1. Diseñar la arquitectura hardware y electrónica del dispensador utilizando ESP32, servo SG90, celda de carga HX711, sensor AJ-SR04M y bomba sumergible 5 V.
 2. Desarrollar el firmware del ESP32 (Arduino Framework) para ejecutar horarios localmente, leer sensores, controlar actuadores y sincronizar estado con Firebase RTDB y MQTT.
 3. Desarrollar la aplicación móvil Android en Flutter con arquitectura MVVM + Provider para monitoreo, programación de horarios, dispensación manual y visualización de historial.
 4. Implementar la capa de comunicación híbrida (Firebase RTDB + MQTT) y notificaciones (FCM + email) mediante Cloud Functions para alertas de nivel bajo.
@@ -85,17 +85,17 @@ Este proyecto contribuye al **ODS 9: Industria, Innovación e Infraestructura**,
 |---|---|
 | **ESP32 DevKit V1 30 pines** | Microcontrolador principal con Wi-Fi/Bluetooth |
 | **Protoboard MB-102** | Prototipado del circuito |
-| **Servo MG996R** | Actuador para dispensación de alimento |
-| **Bomba sumergible 5V 120L/h** | Dispensación de agua |
-| **Módulo MOSFET IRF520** | Control de bomba con aislamiento lógico |
-| **Diodo 1N4007** | Protección contra corriente inversa (flyback) |
+| **Servo SG90 (azul)** | Actuador para dispensación de alimento |
+| **Bomba sumergible DC + manguera** | Dispensación de agua |
+| **Driver MOSFET lógico 3.3 V** | Control de bomba en `GPIO 23` (el IRF520 del manual es referencia del prototipo; puede dar menor caudal) |
+| **Diodo 1N4007** | Protección inductiva de la bomba (cátodo hacia `V+`) |
 | **Celda de carga 5 kg** | Medición de peso de alimento (HX711) |
-| **HX711** | Amplificador ADC 24-bit para celda de carga |
-| **Sensor JSN-SR04T V3.0 (impermeable)** | Medición de nivel de agua (con divisor resistivo 1kΩ/2kΩ 5V→3.3V) |
-| **Fuente 5V DC 3A** | Alimentación principal |
-| **Interruptor KCD1-101** | Control de alimentación general |
+| **HX711** | Amplificador ADC 24-bit para celda de carga (`VCC` a `3V3`) |
+| **Sensor AJ-SR04M (impermeable)** | Medición de nivel de agua (con divisor resistivo 1 kΩ/2 kΩ 5 V→3.3 V) |
+| **Fuente 5 V DC + DC Jack** | Alimentación principal |
+| **Interruptor basculante de 2 terminales** | Control de alimentación general |
 
-> Ver detalles completos de pinout, conexiones y recomendaciones en [docs/arquitectura.md](./docs/arquitectura.md).
+> Ver detalles completos de pinout, conexiones y recomendaciones en [docs/arquitectura.md](./docs/arquitectura.md), el [manual técnico extraído](./docs/Manual_Tecnico_Ensamblaje_ESP32.md) y la [guía de conexión](./docs/GUIA_CONEXION_DISPOSITIVOS_IOT.md).
 
 ## 7. Arquitectura del Sistema
 
@@ -168,10 +168,10 @@ pet-iot-feeder/
   `online/offline`; suscripción a `cmd` y publicación de `telemetry`/`status`.
 - **Firebase RTDB:** estado (`state`) y eventos (`events`) con **timestamps
   UTC** (epoch ms) vía Firebase-ESP-Client.
-- **Sensores:** HX711 (celda 5 kg, factor de calibración editable) y
-  JSN-SR04T (ECHO con divisor 1 kΩ/2 kΩ).
-- **Actuadores:** servo MG996R (GPIO18) y bomba vía MOSFET IRF520 (GPIO19) con
-  diodo 1N4007.
+- **Sensores:** HX711 (celda 5 kg, `DT=32`/`SCK=33`, `VCC` a `3V3`, factor de
+  calibración editable) y AJ-SR04M (`TRIG=5`, `ECHO=19` con divisor 1 kΩ/2 kΩ).
+- **Actuadores:** servo SG90 (GPIO18) y bomba en GPIO23 con diodo 1N4007;
+  el control automático requiere un driver MOSFET compatible con 3.3 V.
 - **Horarios locales (ADR-003):** sincronización NTP (una vez) + ejecución
   **offline**; **idempotencia** persistida en NVS con clave
   `"YYYY-MM-DD:<scheduleId>"` (evita duplicados incluso tras reinicio).

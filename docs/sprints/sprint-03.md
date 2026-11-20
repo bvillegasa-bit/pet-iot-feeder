@@ -17,8 +17,8 @@ MQTT, RTDB, horarios locales vía NTP con idempotencia) y habilitar el
 | US-702 | MQTT (PubSubClient) + LWT para online/offline | 5 | Must | ✅ DONE |
 | US-703 | Firebase-ESP-Client: escribir estado/eventos en RTDB | 5 | Must | ✅ DONE |
 | US-704 | Lectura HX711 (celda 5 kg) + calibración básica | 5 | Must | ✅ DONE* |
-| US-705 | Lectura JSN-SR04T con divisor 1 kΩ/2 kΩ | 5 | Must | ✅ DONE |
-| US-706 | Servo MG996R (GPIO18) + bomba vía MOSFET IRF520 (GPIO19) + diodo 1N4007 | 5 | Must | ✅ DONE |
+| US-705 | Lectura AJ-SR04M con divisor 1 kΩ/2 kΩ | 5 | Must | ✅ DONE |
+| US-706 | Servo SG90 (GPIO18) + bomba en GPIO23 con diodo 1N4007 | 5 | Must | ✅ DONE |
 | US-707 | NTP + ejecución LOCAL de horarios (independiente de internet) | 8 | Must | ✅ DONE |
 | US-708 | Suscripción a `cmd` y publicación `telemetry`/`status` | 2 | Must | ✅ DONE |
 | US-709 | Eventos/estado en RTDB con timestamps UTC | 3 | Must | ✅ DONE |
@@ -33,18 +33,18 @@ MQTT, RTDB, horarios locales vía NTP con idempotencia) y habilitar el
 
 ---
 
-## 2. Pinout verificado (docs/arquitectura.md §7)
+## 2. Pinout verificado (docs/arquitectura.md §7 y manual técnico)
 
 | Componente | Pin ESP32 | Estado |
 |---|---|---|
-| Servo MG996R | **GPIO 18** | ✅ `PIN_SERVO` |
-| MOSFET IRF520 (bomba) | **GPIO 19** | ✅ `PIN_PUMP` |
-| HX711 DT | **GPIO 25** | ✅ `PIN_HX711_DT` |
-| HX711 SCK | **GPIO 26** | ✅ `PIN_HX711_SCK` |
-| JSN-SR04T TRIG | **GPIO 27** | ✅ `PIN_SONAR_TRIG` |
-| JSN-SR04T ECHO | **GPIO 14** | ✅ `PIN_SONAR_ECHO` (divisor 1 kΩ/2 kΩ) |
+| Servo SG90 | **GPIO 18** | ✅ `PIN_SERVO` |
+| Bomba / driver MOSFET | **GPIO 23** | ✅ `PIN_PUMP` (driver 3.3 V pendiente) |
+| HX711 DT | **GPIO 32** | ✅ `PIN_HX711_DT` |
+| HX711 SCK | **GPIO 33** | ✅ `PIN_HX711_SCK` |
+| AJ-SR04M TRIG | **GPIO 05** | ✅ `PIN_SONAR_TRIG` |
+| AJ-SR04M ECHO | **GPIO 19** | ✅ `PIN_SONAR_ECHO` (divisor 1 kΩ/2 kΩ) |
 
-Todos los pines coinciden exactamente con `config.h` y la documentación.
+Todos los pines coinciden exactamente con `config.h`, `docs/arquitectura.md` y el [`Manual_Tecnico_Ensamblaje_ESP32.md`](../Manual_Tecnico_Ensamblaje_ESP32.md).
 
 ---
 
@@ -66,12 +66,14 @@ Todos los pines coinciden exactamente con `config.h` y la documentación.
 - **HX711** (`sensors.cpp`): factor de calibración editable
   `HX711_CALIBRATION_FACTOR` (constante en `config.h`) + tara en arranque
   (`HX711_TARE_ON_BOOT`) y promedio de `HX711_SAMPLES`. Ver README §6.1.
-- **JSN-SR04T**: disparo por TRIG y `pulseIn` con timeout; ECHO a través de
-  **divisor 1 kΩ/2 kΩ**; promedio de `SONAR_SAMPLES` y conversión distancia→%.
+- **AJ-SR04M**: disparo por TRIG y `pulseIn` con timeout; ECHO a través de
+  **divisor 1 kΩ/2 kΩ** hacia el `GPIO 19`; promedio de `SONAR_SAMPLES` y
+  conversión distancia→%.
 
 ### Actuadores (US-706)
-- **Servo MG996R** (GPIO18, LEDC 50 Hz) y **bomba** vía MOSFET IRF520
-  (GPIO19) con **diodo 1N4007** de protección flyback (`actuators.cpp`).
+- **Servo SG90** (GPIO18, LEDC 50 Hz) y **bomba** en GPIO23 con **diodo 1N4007**
+  de protección inductiva (`actuators.cpp`). El IRF520 del prototipo puede dar
+  menor caudal; se requiere driver MOSFET compatible con 3.3 V.
 - Máquina de estados **no bloqueante** (una dispensación a la vez) con topes de
   seguridad (`SERVO_MAX_PORTIONS`, `PUMP_MAX_SECONDS`) y **protección
   anti-sequedad** (no enciende la bomba con nivel de agua bajo).

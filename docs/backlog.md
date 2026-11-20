@@ -140,8 +140,8 @@ Una historia se considera **DONE** cuando:
 | US-702 | **Como** desarrollador, **quiero** integrar **PubSubClient** (MQTT) con LWT para online/offline, **para** detectar caídas. | Must | 5 |
 | US-703 | **Como** desarrollador, **quiero** integrar **Firebase-ESP-Client** para escribir estado/eventos en RTDB, **para** sincronizar con app. | Must | 5 |
 | US-704 | **Como** desarrollador, **quiero** implementar lectura HX711 (celda 5kg) y calibración básica, **para** estimar nivel/comida. | Must | 5 |
-| US-705 | **Como** desarrollador, **quiero** implementar lectura JSN-SR04T con **divisor 1kΩ/2kΩ**, **para** medir nivel de agua con seguridad. | Must | 5 |
-| US-706 | **Como** desarrollador, **quiero** controlar servo MG996R (GPIO18) y bomba vía **MOSFET IRF520** (GPIO19) con **diodo 1N4007**, **para** dispensar. | Must | 5 |
+| US-705 | **Como** desarrollador, **quiero** implementar lectura AJ-SR04M con **divisor 1kΩ/2kΩ**, **para** medir nivel de agua con seguridad. | Must | 5 |
+| US-706 | **Como** desarrollador, **quiero** controlar servo SG90 (GPIO18) y bomba en **GPIO23** con **diodo 1N4007**, **para** dispensar (driver MOSFET 3.3 V pendiente para control definitivo). | Must | 5 |
 | US-707 | **Como** desarrollador, **quiero** sincronizar hora vía **NTP** y ejecutar **horarios localmente**, **para** autonomía sin internet. | Must | 8 |
 | US-708 | **Como** desarrollador, **quiero** suscribirme a `petiot/v1/{deviceId}/cmd` y publicar `telemetry/status`, **para** comunicación bidireccional. | Must | 5 |
 | US-709 | **Como** desarrollador, **quiero** guardar eventos/estado en RTDB con timestamps UTC, **para** trazabilidad. | Must | 3 |
@@ -285,8 +285,8 @@ Una historia se considera **DONE** cuando:
 | US-702 | MQTT + LWT | 5 | Must |
 | US-703 | Firebase-ESP-Client RTDB | 5 | Must |
 | US-704 | HX711 + calibración básica | 5 | Must |
-| US-705 | JSN-SR04T + divisor 1kΩ/2kΩ | 5 | Must |
-| US-706 | Servo MG996R + MOSFET IRF520 + 1N4007 | 5 | Must |
+| US-705 | AJ-SR04M + divisor 1kΩ/2kΩ | 5 | Must |
+| US-706 | Servo SG90 + bomba GPIO23 + 1N4007 | 5 | Must |
 | US-707 | NTP + horarios locales idempotentes | 8 | Must |
 | US-708 | Tópicos cmd/telemetry/status | 2 | Must |
 | US-501 | Historial dispensaciones | 2 | Must |

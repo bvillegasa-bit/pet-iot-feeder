@@ -62,8 +62,8 @@ mascotas, con app móvil Android (Flutter, MVVM + Provider) y firmware ESP32
 ### 3.2 Firmware ESP32 (`firmware/pet_iot_feeder/`)
 
 - Wi-Fi con reconexión, MQTT + LWT, Firebase-ESP-Client (RTDB).
-- HX711 (celda 5 kg) + JSN-SR04T (divisor 1 kΩ/2 kΩ).
-- Servo MG996R (GPIO18) + bomba vía MOSFET IRF520 (GPIO19) + diodo 1N4007.
+- HX711 (celda 5 kg, `DT=32`/`SCK=33`, `VCC` a `3V3`) + AJ-SR04M (`TRIG=5`, `ECHO=19` con divisor 1 kΩ/2 kΩ).
+- Servo SG90 (GPIO18) + bomba en GPIO23 con diodo 1N4007; pendiente de driver MOSFET compatible con 3.3 V para control automático.
 - NTP + horarios locales idempotentes (NVS, clave `"YYYY-MM-DD:<scheduleId>"`).
 
 ### 3.3 Cloud (`functions/` + reglas)

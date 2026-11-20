@@ -4,10 +4,10 @@ Firmware del dispositivo dispensador de comida y agua para mascotas. El ESP32:
 
 - Ejecuta los **horarios localmente** (sincroniza hora por NTP) para funcionar sin internet.
 - Se comunica con la app Flutter por **MQTT** (comandos y telemetría) y **Firebase RTDB** (estado, horarios e historial).
-- Lee el nivel de **comida** (celda de carga 5 kg + HX711) y de **agua** (ultrasónico JSN-SR04T V3.0).
-- Actúa sobre un **servo MG996R** (comida) y una **bomba 5 V** mediante MOSFET IRF520 (agua).
+- Lee el nivel de **comida** (celda de carga 5 kg + HX711) y de **agua** (ultrasónico AJ-SR04M).
+- Actúa sobre un **servo SG90** (comida) y una **bomba 5 V** (agua). El `GPIO 23` está reservado para un driver MOSFET compatible con 3.3 V; el IRF520 del manual es solo la referencia del prototipo y puede dar menor caudal.
 
-Los contratos (tópicos MQTT, esquema RTDB, pinout) respetan `docs/arquitectura.md`.
+Los contratos (tópicos MQTT, esquema RTDB, pinout) respetan `docs/arquitectura.md`. El cableado físico detallado está en [`docs/Manual_Tecnico_Ensamblaje_ESP32.md`](../docs/Manual_Tecnico_Ensamblaje_ESP32.md) y en [`docs/GUIA_CONEXION_DISPOSITIVOS_IOT.md`](../docs/GUIA_CONEXION_DISPOSITIVOS_IOT.md).
 
 ---
 
@@ -15,18 +15,18 @@ Los contratos (tópicos MQTT, esquema RTDB, pinout) respetan `docs/arquitectura.
 
 | Cantidad | Componente |
 |---|---|
-| 1 | ESP32 DevKit V1 (30 pines) |
-| 1 | Servo MG996R |
+| 1 | ESP32 DOIT DevKit V1 (30 pines) |
+| 1 | Micro servo SG90 (azul) |
 | 1 | Celda de carga 5 kg + módulo HX711 |
-| 1 | Sensor ultrasónico impermeable JSN-SR04T V3.0 |
-| 1 | Bomba sumergible 5 V (≈120 L/h) |
-| 1 | Módulo MOSFET IRF520 |
-| 1 | Diodo 1N4007 (protección flyback de la bomba) |
+| 1 | Sensor ultrasónico impermeable AJ-SR04M |
+| 1 | Bomba sumergible DC + manguera |
+| 1 | Módulo MOSFET IRF520 (referencia del manual; ver aviso) |
+| 1 | Diodo 1N4007 (protección inductiva de la bomba) |
 | 1 | Resistencias 1 kΩ y 2 kΩ (divisor para ECHO) |
-| 1 | Fuente 5 V DC 3 A + interruptor KCD1-101 |
-| 1 | Protoboard y cables |
+| 1 | Fuente 5 V DC + DC Jack + interruptor basculante de 2 terminales |
+| 1 | Protoboard de 830 puntos y cables jumper Dupont |
 
-> **Alimentación:** el servo MG996R y la bomba se alimentan desde la **fuente 5 V externa** (no desde el ESP32). Unificar **GND común** entre ESP32, fuente 5 V, MOSFET, HX711 y JSN-SR04T.
+> **Alimentación:** el servo SG90 y la bomba se alimentan desde la **fuente 5 V externa** (no desde el ESP32). Unificar **GND común** entre ESP32, fuente 5 V, MOSFET, HX711 y AJ-SR04M. El `VIN` del ESP32 queda sin conectar mientras se programa por USB.
 
 ---
 
@@ -34,37 +34,40 @@ Los contratos (tópicos MQTT, esquema RTDB, pinout) respetan `docs/arquitectura.
 
 | Componente | Pin del componente | Pin ESP32 | Notas |
 |---|---|---|---|
-| Servo MG996R | Señal (naranja) | **GPIO 18** | PWM 50 Hz. VCC a 5 V externo, GND común. |
-| Servo MG996R | VCC / GND | 5 V externo / GND | NO alimentar desde 3.3 V. |
-| MOSFET IRF520 (bomba) | SIG | **GPIO 19** | Control digital. Diodo 1N4007 en paralelo con la bomba. |
-| HX711 | DT (Data) | **GPIO 25** | Entrada digital. |
-| HX711 | SCK (Clock) | **GPIO 26** | Salida digital. |
-| HX711 | VCC / GND | 3.3 V / GND | Compartir GND con ESP32. |
-| JSN-SR04T V3.0 | TRIG | **GPIO 27** | Disparo. |
-| JSN-SR04T V3.0 | ECHO | **GPIO 14** | **Divisor 1 kΩ/2 kΩ** para bajar 5 V → 3.3 V. |
-| JSN-SR04T V3.0 | VCC / GND | 5 V externo / GND | GND común. |
-| Fuente 5 V 3 A | IN | — | Interruptor **KCD1-101** en la línea. |
+| Servo SG90 | Señal (naranja) | **GPIO 18** | PWM 50 Hz. Rojo a 5 V externo, marrón a GND. |
+| Servo SG90 | VCC / GND | 5 V externo / GND | NO alimentar desde 3.3 V. |
+| MOSFET (bomba) | `SIG` | **GPIO 23** | Requiere driver MOSFET con lógica 3.3 V. Diodo 1N4007 en paralelo con la bomba. |
+| HX711 | DT (Data) | **GPIO 32** | Entrada digital. |
+| HX711 | SCK (Clock) | **GPIO 33** | Salida digital. |
+| HX711 | VCC / GND | **3.3 V (`3V3`)** / GND | Nunca alimentar el HX711 desde el riel de 5 V. |
+| AJ-SR04M | TRIG | **GPIO 05** | Señal directa de 3.3 V. |
+| AJ-SR04M | ECHO | **GPIO 19** | **Divisor 1 kΩ/2 kΩ** para bajar 5 V → 3.3 V. |
+| AJ-SR04M | 5V / GND | 5 V externo / GND | GND común. |
+| Fuente 5 V | IN | — | Interruptor basculante en la línea. |
 | GND común | GND | GND | Unificar todas las tierras. |
 
-> **Importante (ECHO):** el JSN-SR04T entrega 5 V en ECHO. El divisor resistivo (1 kΩ entre ECHO y el pin, 2 kΩ entre el pin y GND) reduce el nivel a ~3.3 V para no dañar el ESP32.
+> **Importante (ECHO):** el AJ-SR04M entrega 5 V en ECHO. El divisor resistivo (1 kΩ entre ECHO y el nodo, 2 kΩ entre el nodo y GND) reduce el nivel a ~3.3 V antes del `GPIO 19`.
+
+> **Importante (IRF520):** el manual advierte que el IRF520 necesita `VGS > 3.3 V` para saturarse; si el caudal es bajo, reemplazar el módulo por uno compatible con 3.3 V. **Nunca aplicar 5 V al `GPIO 23`.**
 
 ---
 
 ## 2.1 Diagrama de cableado (ASCII)
 
 ```
-   5V DC 3A ──[KCD1-101]──┬─────────────── VCC Servo (rojo)
-                          ├─────────────── VCC HX711 (3V3 desde ESP32 mejor)
-                          ├─────────────── VCC JSN-SR04T
-                          └──[ Drenaje MOSFET ]── bomba + / - (con 1N4007 en paralelo)
+   5V DC ──[Interruptor]──┬─────────────── VCC Servo SG90 (rojo)
+                          ├─────────────── 5V del AJ-SR04M
+                          ├─────────────── VCC / VIN del MOSFET
+                          └──[ Salida MOSFET ]── bomba + / - (con 1N4007 en paralelo)
 
-   ESP32 GPIO18 ──────► Señal Servo
-   ESP32 GPIO19 ──────► SIG MOSFET IRF520
-   ESP32 GPIO25 ─────── HX711 DT
-   ESP32 GPIO26 ─────── HX711 SCK
-   ESP32 GPIO27 ──────> JSN-SR04T TRIG
-   ESP32 GPIO14 ──────  JSN-SR04T ECHO (a través de divisor 1k/2k)
-   GND (ESP32) ───────── GND común (5 V, MOSFET, HX711, JSN-SR04T)
+   ESP32 3V3 ─────────────► VCC HX711 (exclusivo)
+   ESP32 GPIO18 ──────────► Señal Servo SG90
+   ESP32 GPIO32 ──────────► HX711 DT
+   ESP32 GPIO33 ──────────► HX711 SCK
+   ESP32 GPIO05 ──────────> AJ-SR04M TRIG
+   ESP32 GPIO19 ──────────  AJ-SR04M ECHO (a través de divisor 1k/2k)
+   ESP32 GPIO23 ──────────► SIG del driver MOSFET (bomba)
+   GND (ESP32) ──────────── GND común (5 V, MOSFET, HX711, AJ-SR04M)
 ```
 
 ---
@@ -82,7 +85,7 @@ firmware/
     wifi_helper.h/.cpp      # WiFi con reconexión no bloqueante
     mqtt_helper.h/.cpp      # PubSubClient: LWT, subscribe cmd, publica estado/telemetría
     firebase_helper.h/.cpp  # Firebase RTDB: leer horarios, escribir estado/eventos
-    sensors.h/.cpp          # HX711 (comida) y JSN-SR04T (agua)
+    sensors.h/.cpp          # HX711 (comida) y AJ-SR04M (agua)
     actuators.h/.cpp        # servo (comida) y bomba (agua)
     scheduler.h/.cpp        # horarios locales con NTP
 ```
@@ -160,6 +163,8 @@ pio device monitor      # monitor serie (115200)
 
 ## 6. Calibración
 
+> El manual técnico no especifica valores numéricos para el factor del HX711, los ángulos/tiempos del servo ni el caudal de la bomba. Los valores de `config.h` son puntos de partida; ajustarlos con el hardware real.
+
 ### 6.1 Celda de carga (nivel de comida)
 
 1. Con el depósito en su peso base y vacío, el firmware tara automáticamente al arrancar (`HX711_TARE_ON_BOOT`).
@@ -171,9 +176,10 @@ pio device monitor      # monitor serie (115200)
 
 ### 6.2 Sensor ultrasónico (nivel de agua)
 
-1. Mide la distancia del sensor a la **superficie del agua con el depósito lleno** → ajusta `WATER_MIN_DIST_CM`.
-2. Mide la distancia con el **depósito vacío** → ajusta `WATER_EMPTY_DIST_CM` (por defecto 20 cm = 200 mm).
-3. Verifica con el monitor serie que `waterLevel` va de 0 % (vacío) a 100 % (lleno).
+1. Fija la sonda **fuera del agua**, en forma vertical y sin inclinación hacia las paredes; respeta la zona muerta. El manual reporta lecturas estables alrededor de **20 cm**.
+2. Mide la distancia del sensor a la **superficie del agua con el depósito lleno** → ajusta `WATER_MIN_DIST_CM`.
+3. Mide la distancia con el **depósito vacío** → ajusta `WATER_EMPTY_DIST_CM` (por defecto 20 cm = 200 mm).
+4. Verifica con el monitor serie que `waterLevel` va de 0 % (vacío) a 100 % (lleno).
 
 ### 6.3 Actuadores
 
@@ -256,7 +262,7 @@ pio device monitor      # monitor serie (115200)
 | No conecta a WiFi | SSID/contraseña 2.4 GHz; verificar `secrets.h`. |
 | `rc=-2` en MQTT | Broker inalcanzable o credenciales inválidas. |
 | `rc=-4` en MQTT | Usuario/contraseña MQTT incorrectos. |
-| HX711 no responde | Revisar DT/SCK (GPIO 25/26) y alimentación. |
+| HX711 no responde | Revisar DT/SCK (GPIO 32/33) y que `VCC` esté en `3V3`, no en 5 V. |
 | Lectura ultrasónica inválida | Verificar divisor en ECHO y GND común. |
 | Horarios no disparan | Verificar hora NTP (año ≥ 2020) en el monitor serie y `days[]`/`enabled`. |
 | Firebase "no listo" | Revisar `FIREBASE_*` en `secrets.h` y reglas RTDB. |
