@@ -3,7 +3,7 @@
 // ----------------------------------------------------------------------------
 //  Orquesta:
 //    - Conexión Wi-Fi y MQTT (no bloqueantes).
-//    - Lectura periódica de sensores (HX711 / JSN-SR04T).
+//    - Lectura periódica de sensores (HX711 / AJ-SR04M).
 //    - Publicación de telemetría MQTT y persistencia de estado en RTDB.
 //    - Ejecución LOCAL de horarios (NTP) con registro de eventos en RTDB.
 //    - Recepción de comandos MQTT (dispensación manual) -> actuadores.
@@ -192,7 +192,7 @@ void setup() {
 
   // Orden de inicialización
   WifiHelper::begin();          // red (no bloqueante)
-  Sensors::begin();             // HX711 + JSN-SR04T
+  Sensors::begin();             // HX711 + AJ-SR04M
   Actuators::begin();           // servo + bomba (apagados)
   Scheduler::begin();           // NTP + horarios locales
 

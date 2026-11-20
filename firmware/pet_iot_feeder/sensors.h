@@ -4,7 +4,7 @@
 //  sensors.h - Lectura de sensores (nivel de comida y de agua)
 // ----------------------------------------------------------------------------
 //  - Celda de carga 5 kg + HX711  -> peso (g) -> % de comida.
-//  - JSN-SR04T V3.0 (ultrasónico) -> distancia (cm) -> % de agua.
+//  - AJ-SR04M (ultrasónico) -> distancia (cm) -> % de agua.
 //  Ambas lecturas se promedian para reducir ruido.
 // ============================================================================
 

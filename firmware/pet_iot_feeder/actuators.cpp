@@ -68,7 +68,7 @@ void begin() {
   pinMode(PIN_PUMP, OUTPUT);
   pumpOff();
 
-  // Servo: PWM a 50 Hz, con rango de pulso del MG996R.
+  // Servo: PWM a 50 Hz, con rango de pulso del SG90.
   servo.setPeriodHertz(SERVO_FREQ_HZ);
   servo.attach(PIN_SERVO, SERVO_MIN_PULSE_US, SERVO_MAX_PULSE_US);
   servoClose();

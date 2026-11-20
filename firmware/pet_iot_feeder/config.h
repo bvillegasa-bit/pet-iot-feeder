@@ -30,14 +30,14 @@
 //  PINOUT EXACTO (actualizado según manual físico definitivo)
 // ---------------------------------------------------------------------------
 #define PIN_SERVO       18   // Servo SG90 (PWM LEDC 50 Hz, alimentación 5V externa)
-#define PIN_PUMP        23   // Reservado para driver MOSFET lógico 3.3V (bomba directa a 5V en prueba)
+#define PIN_PUMP        23   // Driver MOSFET lógico 3.3V (manual: IRF520 en la bornera de la bomba)
 #define PIN_HX711_DT    32   // HX711 DT  (Data)
 #define PIN_HX711_SCK   33   // HX711 SCK (Clock)
 #define PIN_SONAR_TRIG   5   // AJ-SR04M TRIG
 #define PIN_SONAR_ECHO  19   // AJ-SR04M ECHO (divisor 1kΩ/2kΩ -> 3.3V)
 
 // ---------------------------------------------------------------------------
-//  Actuador 1: Servo MG996R (dispensa comida)
+//  Actuador 1: Servo SG90 (dispensa comida)
 // ---------------------------------------------------------------------------
 #define SERVO_FREQ_HZ         50     // PWM estándar para servos
 #define SERVO_MIN_PULSE_US    500    // ancho de pulso para 0 grados   [CALIBRAR]
@@ -49,7 +49,9 @@
 #define SERVO_MAX_PORTIONS    10     // tope de porciones por comando manual
 
 // ---------------------------------------------------------------------------
-//  Actuador 2: Bomba 5V vía MOSFET IRF520 (dispensa agua)
+//  Actuador 2: Bomba 5V en GPIO23 (dispensa agua)
+//  El manual documenta un IRF520, pero requiere VGS > 3.3V para saturar:
+//  usar un driver MOSFET compatible con logica 3.3V. NUNCA poner 5V en GPIO23.
 // ---------------------------------------------------------------------------
 #define PUMP_ACTIVE_HIGH      true   // true = HIGH enciende la bomba
 #define PUMP_ML_PER_PORTION   50.0f  // mililitros equivalentes a 1 "porción"

@@ -1,5 +1,5 @@
 // ============================================================================
-//  sensors.cpp - Implementación de HX711 (comida) y JSN-SR04T (agua)
+//  sensors.cpp - Implementación de HX711 (comida) y AJ-SR04M (agua)
 // ============================================================================
 
 #include "sensors.h"
@@ -89,7 +89,7 @@ void begin() {
     scale.tare();
   }
 
-  Serial.println("[Sensores] Inicializados (HX711 + JSN-SR04T).");
+  Serial.println("[Sensores] Inicializados (HX711 + AJ-SR04M).");
 }
 
 void read() {
@@ -103,7 +103,7 @@ void read() {
     if (foodPct > 100.0f) foodPct = 100.0f;
   }
 
-  // --------- Nivel de agua (JSN-SR04T) ---------
+  // --------- Nivel de agua (AJ-SR04M) ---------
   float d = readDistanceAvg();
   if (d != SONAR_INVALID_CM) {
     waterDist = d;
